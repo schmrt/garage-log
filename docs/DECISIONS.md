@@ -82,3 +82,19 @@ Newest at the bottom of each section.
 ### New dev dependency
 
 - **@playwright/test.** The browser tests the spec asks for (setup, add vehicle, due status, log service, update mileage), run against a production build on a phone-sized screen. Locally it can use an installed Chromium (`CHROMIUM_PATH=/usr/bin/chromium`), because Playwright does not ship browsers for every Linux distribution. CI installs Playwright's own Chromium.
+
+## Phase 3: expenses, files, reports, search
+
+- **A service's cost is one expense with `service_record_id` set.** A unique index stops a second one. Saving the record creates, updates or removes it, and deleting the record deletes it.
+- **The cost expense's type follows the work:** upgrade if any line is an upgrade, else repair if any line is a repair, else service. Its first category comes from that type (Maintenance, Repair, or Parts and upgrades). A category changed later on the expense page is kept. Its date and vendor follow the record.
+- **Categories:** the seven built-in ones plus any name a user types, remembered per user in `expense_categories`. The category is stored on the expense as text, so renaming one never rewrites history.
+- **Money is whole cents plus the user's currency code on each row.** Totals and reports are per currency and never converted. Charts show the main currency; others appear in the totals.
+- **Tags are one lower-case, space-separated string per record** (`normalizeTags`), filtered with `LIKE '% tag %'`. A tag table would add joins for no gain at this size.
+- **Files:** JPEG, PNG, WebP, HEIC/HEIF and PDF, identified by content. Images are turned upright, stripped of all metadata, and capped at 4,096 px on the longest side, which is plenty for receipts and keeps storage sane. HEIC is stored as JPEG only. Each image gets a 400 px thumbnail. PDFs are stored unchanged. Files live in `/data/uploads/assets/<asset>/files/` and are served only by `/files/<id>/…`, which checks access and sends `nosniff`.
+- **Upload size:** 125 MB per file, and 130 MB per upload request (`BODY_SIZE_LIMIT`, set in `server.js`). The browser checks both before sending. The server holds an upload in memory while processing it, which is fine for a handful of users.
+- **A file on a service record also shows on its linked expense** through the query in `listForExpense`; it is stored once. Deleting a record or expense removes its files from disk. At startup, files no row points to are swept away.
+- **Search uses one SQLite FTS5 table** (`search_index`, created by a hand-written migration) over vehicles, service records (work, parts, notes, shop), expenses (category, vendor, note), files (names) and schedule items, plus tags. Each save updates it, and startup rebuilds it, so it can never drift. Every typed word is quoted and prefix-matched, so search text cannot change the query. Results are limited in SQL to assets the user owns or has been shared.
+- **Search in the top bar:** a search box on screens 720 px and wider, and a search button that opens the search page on phones, where the bar is already full.
+- **Reports** are a garage-wide page with a vehicle picker, defaulting to the last 12 months. Cost per mile uses the primary meter: the latest reading on or before each end of the period. Charts are plain SVG, so no charting library is added. They use one neutral slate colour (blue is reserved for actions), are drawn at their real on-screen width so text stays legible on phones, and have hover tooltips and a table view.
+- **CSV downloads** (expenses, service history, each report table) start with a byte-order mark so Excel reads UTF-8, and prefix cells starting with `=`, `+`, `-` or `@` with `'` to block spreadsheet formula injection.
+- **Recurring expenses and the fuel log stay in Phase 6**, as planned.

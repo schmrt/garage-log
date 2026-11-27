@@ -26,6 +26,7 @@ import {
 import { UserError } from './errors.ts';
 import { field } from './forms.ts';
 import { addMeter, addReading, latestReading, listMeters, type Meter } from './meters.ts';
+import { indexScheduleItem, removeFromIndex } from './search.ts';
 
 export type ScheduleItem = typeof scheduleItems.$inferSelect;
 export type ScheduleItemWithDue = {
@@ -131,11 +132,13 @@ export function createScheduleItem(
 	input: ScheduleItemInput,
 	today: string
 ): ScheduleItem {
-	return db
+	const item = db
 		.insert(scheduleItems)
 		.values({ assetId, ...toColumns(db, assetId, input, today) })
 		.returning()
 		.get();
+	indexScheduleItem(db, item.id);
+	return item;
 }
 
 export function updateScheduleItem(
@@ -149,6 +152,7 @@ export function updateScheduleItem(
 		.set(toColumns(db, assetId, input, today))
 		.where(and(eq(scheduleItems.id, itemId), eq(scheduleItems.assetId, assetId)))
 		.run();
+	indexScheduleItem(db, itemId);
 }
 
 export function getScheduleItem(db: Db, assetId: string, itemId: string): ScheduleItem | undefined {
@@ -176,6 +180,7 @@ export function deleteScheduleItem(db: Db, assetId: string, itemId: string): voi
 	db.delete(scheduleItems)
 		.where(and(eq(scheduleItems.id, itemId), eq(scheduleItems.assetId, assetId)))
 		.run();
+	removeFromIndex(db, 'schedule', itemId);
 }
 
 /** Skip this occurrence: the interval restarts today, at today's reading, without a service. */
@@ -431,7 +436,8 @@ export function applyStarter(
 			const meter = row.meterUnit
 				? assetMeters.find((m) => (row.meterUnit === 'h' ? m.unit === 'h' : m.unit !== 'h'))
 				: undefined;
-			tx.insert(scheduleItems)
+			const inserted = tx
+				.insert(scheduleItems)
 				.values({
 					assetId,
 					name: row.name,
@@ -443,7 +449,9 @@ export function applyStarter(
 					baselineDate: today,
 					baselineMeter: meter?.currentValue ?? null
 				})
-				.run();
+				.returning()
+				.get();
+			indexScheduleItem(tx, inserted.id);
 		}
 		return rows.length;
 	});

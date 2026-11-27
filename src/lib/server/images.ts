@@ -40,7 +40,10 @@ export function detectImageKind(bytes: Uint8Array): ImageKind | null {
  * so HEIC goes through heic-decode (libheif compiled to WebAssembly) first.
  * libheif applies the photo's rotation while decoding.
  */
-async function openUpright(bytes: Buffer, kind: ImageKind): Promise<ReturnType<typeof sharp>> {
+export async function openUpright(
+	bytes: Buffer,
+	kind: ImageKind
+): Promise<ReturnType<typeof sharp>> {
 	if (kind === 'heic') {
 		const image = await decodeHeic({ buffer: bytes });
 		return sharp(Buffer.from(image.data.buffer, image.data.byteOffset, image.data.byteLength), {

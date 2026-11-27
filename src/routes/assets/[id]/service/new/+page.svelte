@@ -22,5 +22,7 @@
 		errors={form?.errors ?? {}}
 		submitLabel="Save service"
 		today={data.today}
+		currency={data.user?.prefCurrency ?? 'USD'}
+		tagOptions={data.tagOptions}
 	/>
 {/key}

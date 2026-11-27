@@ -155,6 +155,7 @@
 	{#if data.show === 'active'}
 		{#if data.cards.length > 0}<a class="button" href={resolve('/assets/new')}>Add vehicle</a>{/if}
 		<a class="link-button" href={resolve('/?show=inactive')}>Archived and sold</a>
+		<a class="link-button" href={resolve('/reports')}>Reports</a>
 	{:else}
 		<a class="link-button" href={resolve('/')}>‹ Back to garage</a>
 	{/if}

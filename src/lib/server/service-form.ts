@@ -8,6 +8,9 @@ export type ServiceFormInitial = {
 	performedBy: 'self' | 'shop';
 	shopName: string;
 	notes: string;
+	tags: string;
+	/** Cost as typed, e.g. "89.99"; empty for none. */
+	cost: string;
 	done: string[];
 	parts: Record<string, string>;
 	types: Record<string, string>;
@@ -30,6 +33,8 @@ export function initialForNew(
 		performedBy: 'self',
 		shopName: '',
 		notes: '',
+		tags: '',
+		cost: '',
 		done: ticked.map((i) => i.id),
 		parts: Object.fromEntries(ticked.map((i) => [i.id, i.partsSpec])),
 		types: {},
@@ -41,7 +46,8 @@ export function initialForNew(
 }
 
 export function initialFromRecord(
-	details: NonNullable<ReturnType<typeof getServiceRecord>>
+	details: NonNullable<ReturnType<typeof getServiceRecord>>,
+	costCents: number | null
 ): ServiceFormInitial {
 	const linked = details.lines.filter((l) => l.scheduleItemId);
 	return {
@@ -49,6 +55,8 @@ export function initialFromRecord(
 		performedBy: details.record.performedBy,
 		shopName: details.record.shopName,
 		notes: details.record.notes,
+		tags: details.record.tags,
+		cost: costCents == null ? '' : (costCents / 100).toFixed(2),
 		done: linked.map((l) => l.scheduleItemId!),
 		parts: Object.fromEntries(linked.map((l) => [l.scheduleItemId!, l.parts])),
 		types: Object.fromEntries(linked.map((l) => [l.scheduleItemId!, l.type])),
@@ -84,6 +92,8 @@ export function initialFromForm(formData: FormData): ServiceFormInitial {
 		performedBy: text('performedBy') === 'shop' ? 'shop' : 'self',
 		shopName: text('shopName'),
 		notes: text('notes'),
+		tags: text('tags'),
+		cost: text('cost'),
 		done,
 		parts,
 		types,

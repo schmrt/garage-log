@@ -14,7 +14,11 @@ import {
 } from './db/schema.ts';
 import type { FieldErrors } from './forms.ts';
 import { field } from './forms.ts';
+import { normalizeTags } from '../tags.ts';
+import { removeFilesFor } from './attachments.ts';
+import { expenseForServiceRecord, syncServiceCost } from './expenses.ts';
 import { checkReading } from './meters.ts';
+import { indexServiceRecord, removeFromIndex } from './search.ts';
 
 export type ServiceRecord = typeof serviceRecords.$inferSelect;
 
@@ -23,6 +27,9 @@ export type ServiceInput = {
 	performedBy: 'self' | 'shop';
 	shopName: string;
 	notes: string;
+	tags: string;
+	/** Total cost in cents, or null for none. Stored as the record's linked expense. */
+	costCents: number | null;
 	readings: { meterId: string; value: number }[];
 	lines: { scheduleItemId: string | null; description: string; type: ServiceType; parts: string }[];
 };
@@ -31,7 +38,9 @@ const headerSchema = z.object({
 	date: field.date('Date'),
 	performedBy: z.enum(['self', 'shop']),
 	shopName: field.text(100),
-	notes: field.text(5000)
+	notes: field.text(5000),
+	tags: field.text(400).transform(normalizeTags),
+	cost: field.optionalMoneyCents('Cost')
 });
 
 /**
@@ -61,7 +70,9 @@ export function parseServiceForm(
 		date: text('date'),
 		performedBy: text('performedBy') || 'self',
 		shopName: text('shopName'),
-		notes: text('notes')
+		notes: text('notes'),
+		tags: text('tags'),
+		cost: text('cost')
 	});
 	if (!header.success) {
 		for (const issue of header.error.issues) errors[String(issue.path[0])] ??= issue.message;
@@ -114,7 +125,8 @@ export function parseServiceForm(
 	}
 
 	if (Object.keys(errors).length > 0 || !header.success) return { ok: false, errors, values };
-	return { ok: true, data: { ...header.data, readings, lines } };
+	const { cost, ...rest } = header.data;
+	return { ok: true, data: { ...rest, costCents: cost ?? null, readings, lines } };
 }
 
 /** Inserts readings and line items for a record. Returns any "reading goes backwards" warnings. */
@@ -141,7 +153,8 @@ function writeDetails(db: Db, recordId: string, data: ServiceInput): string[] {
 	return warnings;
 }
 
-export function createServiceRecord(db: Db, assetId: string, data: ServiceInput) {
+/** Creates a record with its readings, line items and (if a cost is given) its expense. */
+export function createServiceRecord(db: Db, assetId: string, data: ServiceInput, currency = 'USD') {
 	return db.transaction((tx) => {
 		const record = tx
 			.insert(serviceRecords)
@@ -150,35 +163,59 @@ export function createServiceRecord(db: Db, assetId: string, data: ServiceInput)
 				date: data.date,
 				performedBy: data.performedBy,
 				shopName: data.shopName,
-				notes: data.notes
+				notes: data.notes,
+				tags: data.tags
 			})
 			.returning()
 			.get();
 		const warnings = writeDetails(tx, record.id, data);
+		syncServiceCost(tx, record, data.lines, { amountCents: data.costCents, currency });
+		indexServiceRecord(tx, record.id);
 		return { record, warnings };
 	});
 }
 
-/** Replaces a record's details, readings and line items. The schedule recalculates on its own. */
-export function updateServiceRecord(db: Db, assetId: string, recordId: string, data: ServiceInput) {
+/** Replaces a record's details, readings, line items and cost. The schedule recalculates on its own. */
+export function updateServiceRecord(
+	db: Db,
+	assetId: string,
+	recordId: string,
+	data: ServiceInput,
+	currency = 'USD'
+) {
 	return db.transaction((tx) => {
-		tx.update(serviceRecords)
+		const record = tx
+			.update(serviceRecords)
 			.set({
 				date: data.date,
 				performedBy: data.performedBy,
 				shopName: data.shopName,
-				notes: data.notes
+				notes: data.notes,
+				tags: data.tags
 			})
 			.where(and(eq(serviceRecords.id, recordId), eq(serviceRecords.assetId, assetId)))
-			.run();
+			.returning()
+			.get();
+		if (!record) return { warnings: [] };
 		tx.delete(meterReadings).where(eq(meterReadings.serviceRecordId, recordId)).run();
 		tx.delete(serviceLineItems).where(eq(serviceLineItems.serviceRecordId, recordId)).run();
-		return { warnings: writeDetails(tx, recordId, data) };
+		const warnings = writeDetails(tx, recordId, data);
+		syncServiceCost(tx, record, data.lines, { amountCents: data.costCents, currency });
+		indexServiceRecord(tx, recordId);
+		return { warnings };
 	});
 }
 
-/** Deletes a record with its readings and line items (cascades), only if it belongs to the asset. */
-export function deleteServiceRecord(db: Db, assetId: string, recordId: string): void {
+/**
+ * Deletes a record with its readings, line items, linked expense and files, only if it
+ * belongs to the asset. Files are removed from disk; database rows go by cascade.
+ */
+export function deleteServiceRecord(
+	db: Db,
+	dataDir: string,
+	assetId: string,
+	recordId: string
+): void {
 	db.transaction((tx) => {
 		const record = tx
 			.select({ id: serviceRecords.id })
@@ -186,8 +223,15 @@ export function deleteServiceRecord(db: Db, assetId: string, recordId: string): 
 			.where(and(eq(serviceRecords.id, recordId), eq(serviceRecords.assetId, assetId)))
 			.get();
 		if (!record) return;
+		const expense = expenseForServiceRecord(tx, record.id);
+		if (expense) {
+			removeFilesFor(tx, dataDir, { expenseId: expense.id });
+			removeFromIndex(tx, 'expense', expense.id);
+		}
+		removeFilesFor(tx, dataDir, { serviceRecordId: record.id });
 		tx.delete(meterReadings).where(eq(meterReadings.serviceRecordId, record.id)).run();
 		tx.delete(serviceRecords).where(eq(serviceRecords.id, record.id)).run();
+		removeFromIndex(tx, 'service', record.id);
 	});
 }
 
@@ -270,4 +314,37 @@ export function serviceFormItems(db: Db, assetId: string, alsoInclude: string[] 
 		.orderBy(asc(scheduleItems.name))
 		.all();
 	return items.filter((i) => i.active || alsoInclude.includes(i.id));
+}
+
+// ---------------------------------------------------------------- History filters
+
+export type HistoryFilters = { from?: string; to?: string; type?: ServiceType; tag?: string };
+
+export function historyFiltersFromUrl(url: URL): HistoryFilters {
+	const p = url.searchParams;
+	const date = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+	const type = p.get('type');
+	return {
+		from: date(p.get('from')),
+		to: date(p.get('to')),
+		type:
+			type && (SERVICE_TYPES as readonly string[]).includes(type)
+				? (type as ServiceType)
+				: undefined,
+		tag: normalizeTags(p.get('tag') ?? '').split(' ')[0] || undefined
+	};
+}
+
+/** Narrows a history list by date range, kind of work (any line of that kind) and tag. */
+export function filterHistory<T extends { record: ServiceRecord; lines: { type: string }[] }>(
+	records: T[],
+	f: HistoryFilters
+): T[] {
+	return records.filter(
+		({ record, lines }) =>
+			(!f.from || record.date >= f.from) &&
+			(!f.to || record.date <= f.to) &&
+			(!f.type || lines.some((l) => l.type === f.type)) &&
+			(!f.tag || record.tags.split(' ').includes(f.tag))
+	);
 }

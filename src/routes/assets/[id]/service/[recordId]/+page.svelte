@@ -5,7 +5,10 @@
 	import { resolve } from '$app/paths';
 	import { APP_NAME } from '#lib/app-info.ts';
 	import ServiceForm from '#lib/components/ServiceForm.svelte';
-	import { formatDate, formatMeter, UNIT_SHORT } from '#lib/format.ts';
+	import AttachmentList from '#lib/components/AttachmentList.svelte';
+	import UploadFiles from '#lib/components/UploadFiles.svelte';
+	import { formatDate, formatMeter, formatMoney, UNIT_SHORT } from '#lib/format.ts';
+	import { tagList } from '#lib/tags.ts';
 	import { SERVICE_TYPE_LABELS } from '#lib/schedule-types.ts';
 	import type { PageProps } from './$types';
 
@@ -16,7 +19,8 @@
 	const here = $derived(
 		resolve('/assets/[id]/service/[recordId]', { id: data.asset.id, recordId: data.record.id })
 	);
-	const editing = $derived(canEdit && (data.editing || Boolean(form)));
+	// The edit form stays open after a failed save; upload results do not open it.
+	const editing = $derived(canEdit && (data.editing || Boolean(form && 'initial' in form)));
 </script>
 
 <svelte:head>
@@ -34,11 +38,13 @@
 		<ServiceForm
 			items={data.items}
 			meters={data.meters}
-			initial={form?.initial ?? data.initial}
-			errors={form?.errors ?? {}}
+			initial={(form && 'initial' in form && form.initial) || data.initial}
+			errors={form && 'errors' in form ? form.errors : {}}
 			submitLabel="Save changes"
 			today={data.today}
 			action="?/save"
+			currency={data.expense?.currency ?? data.user?.prefCurrency ?? 'USD'}
+			tagOptions={data.tagOptions}
 		/>
 	{/key}
 	<p><a href={here}>Cancel</a></p>
@@ -57,6 +63,31 @@
 				</span>
 			</div>
 		{/each}
+		{#if data.expense}
+			<a
+				class="panel-row row-link"
+				href={resolve('/assets/[id]/expenses/[expenseId]', {
+					id: data.asset.id,
+					expenseId: data.expense.id
+				})}
+			>
+				<span class="muted">Cost</span>
+				<span>
+					{formatMoney(data.expense.amountCents, data.expense.currency, data.locale)}
+					<span class="muted">· {data.expense.category} ›</span>
+				</span>
+			</a>
+		{/if}
+		{#if data.record.tags}
+			<div class="panel-row">
+				<span class="muted">Tags</span>
+				<span>
+					{tagList(data.record.tags)
+						.map((t) => `#${t}`)
+						.join(' ')}
+				</span>
+			</div>
+		{/if}
 	</section>
 
 	<h2 class="panel-heading">Work done</h2>
@@ -76,6 +107,18 @@
 		<h2 class="panel-heading">Notes</h2>
 		<section class="panel padded notes">{data.record.notes}</section>
 	{/if}
+
+	<h2 class="panel-heading">Files</h2>
+	<section class="panel">
+		<AttachmentList files={data.files} canDelete={canEdit} />
+		{#if data.files.length === 0 && !canEdit}<div class="panel-row muted">No files.</div>{/if}
+		{#if canEdit}
+			<UploadFiles
+				tagOptions={data.tagOptions}
+				error={form && 'uploadError' in form ? form.uploadError : null}
+			/>
+		{/if}
+	</section>
 
 	{#if canEdit}
 		<div class="button-row">
@@ -104,6 +147,10 @@
 	}
 	.line {
 		align-items: flex-start;
+	}
+	.row-link {
+		color: var(--text);
+		text-decoration: none;
 	}
 	.notes {
 		white-space: pre-wrap;

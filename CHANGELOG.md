@@ -3,7 +3,25 @@
 All notable changes are listed here. Versions match the Git tags and the version
 recorded in export files.
 
-## 0.3.0 — Phase 2: Maintenance (unreleased)
+## 0.4.0 — Phase 3: Expenses and files (unreleased)
+
+- Expenses with date, amount, category (built-in or your own), vendor, kind of work, tags and
+  note; an Expenses tab with filters (dates, category, kind, tag), totals and CSV download.
+- A service record's cost is saved once, as its linked expense, and kept in step when the record
+  is edited or deleted.
+- Files on vehicles, service records and expenses: photos (JPEG, PNG, WebP, iPhone HEIC) and PDFs
+  up to 125 MB, several at a time. Photos are turned upright and stripped of location data; HEIC
+  is stored as JPEG. Thumbnails open in a full-screen viewer; PDFs open in a new tab. A Files tab
+  lists everything on a vehicle.
+- Cost snapshot on the vehicle page: this year, lifetime and cost per mile.
+- Reports for one vehicle or the whole garage over any period: by month, by year, by category,
+  by kind of work, and cost per mile, each downloadable as CSV.
+- Tags on service records, expenses and files, with suggestions from tags already used.
+- Search from the top bar across vehicles, service work, part numbers, notes, vendors, tags and
+  file names, grouped by vehicle, using SQLite's built-in full-text search.
+- Service history filters (dates, kind, tag) and CSV download.
+
+## 0.3.0 — Phase 2: Maintenance
 
 - Maintenance schedule items due by distance/hours, by time, or both (whichever comes first),
   plus one-off items with a single due date or reading.

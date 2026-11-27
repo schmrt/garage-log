@@ -20,6 +20,8 @@
 		{ label: 'Overview', href: resolve('/assets/[id]', { id: data.asset.id }) },
 		{ label: 'Schedule', href: resolve('/assets/[id]/schedule', { id: data.asset.id }) },
 		{ label: 'History', href: resolve('/assets/[id]/history', { id: data.asset.id }) },
+		{ label: 'Expenses', href: resolve('/assets/[id]/expenses', { id: data.asset.id }) },
+		{ label: 'Files', href: resolve('/assets/[id]/files', { id: data.asset.id }) },
 		{ label: 'Readings', href: resolve('/assets/[id]/readings', { id: data.asset.id }) },
 		// Settings changes details, photo, meters and status, which only the owner may do.
 		...(data.role === 'owner'

@@ -88,3 +88,31 @@ test('update mileage in a few taps', async () => {
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByRole('img', { name: '42,500 mi' })).toBeVisible();
 });
+
+test('a service with a cost appears once in expenses, and search finds it', async () => {
+	await page.getByRole('link', { name: 'Log service' }).click();
+	await page.getByPlaceholder(/What was done/).fill('Replaced cabin air filter');
+	await page.getByLabel(/Total cost/).fill('45.20');
+	await page.getByLabel('Tags').fill('diy');
+	await page.getByRole('button', { name: 'Save service' }).click();
+	await expect(page.getByText('$45.20')).toBeVisible();
+
+	await page.getByRole('link', { name: 'Expenses', exact: true }).click();
+	const rows = page.locator('a.row-link', { hasText: '$45.20' });
+	await expect(rows).toHaveCount(1);
+	await expect(rows).toContainText('from service');
+
+	// The top bar's search button leads to search on a phone.
+	await page.getByRole('link', { name: 'Search' }).click();
+	await page.getByRole('searchbox', { name: 'Search' }).fill('cabin');
+	await page.getByRole('button', { name: 'Search' }).click();
+	await expect(
+		page.locator('.result', { hasText: 'Replaced cabin air filter' }).first()
+	).toBeVisible();
+});
+
+test('reports show the spending', async () => {
+	await page.goto('/reports');
+	await expect(page.getByText('$45.20').first()).toBeVisible();
+	await expect(page.getByRole('img', { name: /By month: bar chart/ })).toBeVisible();
+});

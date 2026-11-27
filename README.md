@@ -3,8 +3,9 @@
 A self-hosted maintenance tracker for cars, motorcycles, bikes and other equipment. Built for
 one person, a household or a few friends on a home server, reached over Tailscale.
 
-**Status:** Phase 2 (maintenance). You can create accounts, add vehicles with photos, track
-mileage, schedule maintenance and log service. Expenses and files arrive in Phase 3. See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
+**Status:** Phase 3 (expenses and files). Accounts, vehicles with photos, mileage, maintenance
+schedules, service history, expenses, receipts and manuals, reports, and search. Discord
+reminders arrive in Phase 4. See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
 for the full plan and [CHANGELOG.md](CHANGELOG.md) for what is done.
 
 ## Install with Docker

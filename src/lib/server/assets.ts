@@ -16,6 +16,7 @@ import { assetShares, assets, garagePositions } from './db/schema.ts';
 import { removeAssetFiles } from './files.ts';
 import { field } from './forms.ts';
 import { addMeter, addReading, listMeters } from './meters.ts';
+import { indexAsset, removeAssetFromIndex } from './search.ts';
 
 export type Asset = typeof assets.$inferSelect;
 
@@ -71,6 +72,7 @@ export function createAsset(
 		});
 		addReading(tx, meter.id, { date: today, value: input.meterValue, note: 'Starting reading' });
 		appendToGarage(tx, ownerId, asset.id);
+		indexAsset(tx, asset.id);
 		return asset;
 	});
 }
@@ -89,6 +91,7 @@ export function updateAssetDetails(
 		})
 		.where(eq(assets.id, assetId))
 		.run();
+	indexAsset(db, assetId);
 }
 
 /** Archive, mark sold or reactivate. Archived and sold assets keep all history. */
@@ -118,6 +121,7 @@ export function setHeroFocus(db: Db, assetId: string, x: number, y: number): voi
  */
 export function deleteAssetCompletely(db: Db, dataDir: string, assetId: string): void {
 	db.delete(assets).where(eq(assets.id, assetId)).run();
+	removeAssetFromIndex(db, assetId);
 	removeAssetFiles(dataDir, assetId);
 }
 

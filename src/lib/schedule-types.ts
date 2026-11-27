@@ -44,3 +44,21 @@ export const SERVICE_TYPE_LABELS: Record<ServiceType, string> = {
 	repair: 'Repair',
 	upgrade: 'Upgrade'
 };
+
+/** Built-in expense categories. Users can add their own names on top of these. */
+export const DEFAULT_EXPENSE_CATEGORIES = [
+	'Maintenance',
+	'Repair',
+	'Fuel',
+	'Insurance',
+	'Registration and tax',
+	'Parts and upgrades',
+	'Other'
+] as const;
+
+/** The category a service cost goes under by default, from the kind of work done. */
+export const CATEGORY_FOR_TYPE: Record<ServiceType, string> = {
+	service: 'Maintenance',
+	repair: 'Repair',
+	upgrade: 'Parts and upgrades'
+};

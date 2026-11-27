@@ -8,7 +8,7 @@
 	import UpdateMileage from '#lib/components/UpdateMileage.svelte';
 	import DueRow from '#lib/components/DueRow.svelte';
 	import ServiceList from '#lib/components/ServiceList.svelte';
-	import { formatMeter, UNIT_SHORT } from '#lib/format.ts';
+	import { formatMeter, formatMoney, UNIT_SHORT } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -117,6 +117,49 @@
 	</a>
 </section>
 
+<h2 class="panel-heading">Costs</h2>
+<section class="panel">
+	{#each data.costs as c (c.currency)}
+		<div class="costs">
+			<div>
+				<span class="hint">This year</span><span class="figure">
+					{formatMoney(c.thisYear, c.currency, data.locale)}
+				</span>
+			</div>
+			<div>
+				<span class="hint">Lifetime</span><span class="figure">
+					{formatMoney(c.lifetime, c.currency, data.locale)}
+				</span>
+			</div>
+			<div>
+				<span class="hint">
+					Per {c.perUnit
+						? c.perUnit.unit === 'h'
+							? 'hour'
+							: c.perUnit.unit === 'km'
+								? 'kilometre'
+								: 'mile'
+						: 'mile'}
+				</span>
+				<span class="figure">
+					{c.perUnit
+						? new Intl.NumberFormat(data.locale, {
+								style: 'currency',
+								currency: c.currency,
+								maximumFractionDigits: 3
+							}).format(c.perUnit.cents / 100)
+						: '—'}
+				</span>
+			</div>
+		</div>
+	{:else}
+		<div class="panel-row muted">No expenses yet.</div>
+	{/each}
+	<a class="panel-row more" href={resolve('/assets/[id]/expenses', { id: data.asset.id })}>
+		Expenses <span aria-hidden="true">›</span>
+	</a>
+</section>
+
 {#if others.length > 0}
 	<h2 class="panel-heading">Other meters</h2>
 	<section class="panel">
@@ -173,6 +216,21 @@
 	.asset-header > p {
 		padding: 0.5rem 1rem 0;
 		margin: 0;
+	}
+	.costs {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 0.5rem;
+		padding: 0.75rem 1rem;
+	}
+	.costs > div {
+		display: grid;
+		gap: 0.1rem;
+	}
+	.figure {
+		font-size: 1.15rem;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
 	}
 	.num {
 		font-variant-numeric: tabular-nums;

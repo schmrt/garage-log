@@ -20,6 +20,9 @@
 	--status-soon: light-dark(#a35a00, #ffad33);
 	--status-overdue: light-dark(#c4271c, #ff5c50);
 
+	/* Chart bars: one neutral slate, because blue is reserved for actions and links. */
+	--chart-bar: light-dark(#5b6b80, #8b9bb0);
+
 	/* Neutral backdrop behind the built-in vehicle art. */
 	--art-bg-top: light-dark(#eef0f3, #2b2d31);
 	--art-bg-bottom: light-dark(#d7dae0, #1e1f23);

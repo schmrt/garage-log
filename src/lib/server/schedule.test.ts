@@ -69,7 +69,16 @@ function service(
 	lines: ServiceInput['lines'],
 	readings: ServiceInput['readings'] = []
 ): ServiceInput {
-	return { date, performedBy: 'self', shopName: '', notes: '', readings, lines };
+	return {
+		date,
+		performedBy: 'self',
+		shopName: '',
+		notes: '',
+		tags: '',
+		costCents: null,
+		readings,
+		lines
+	};
 }
 
 const stateOf = (assetId: string, today: string, name: string) =>
@@ -144,7 +153,7 @@ describe('schedule items and service records', () => {
 		);
 		expect(stateOf(car.id, '2026-08-01', 'Oil change').state).toBe('overdue');
 
-		deleteServiceRecord(t.db, car.id, record.id);
+		deleteServiceRecord(t.db, t.dir, car.id, record.id);
 		expect(stateOf(car.id, '2026-08-01', 'Oil change').lastDone.kind).toBe('baseline');
 		// The record's reading went with it; the manual one stays.
 		const left = t.db

@@ -1,5 +1,5 @@
 // Asset Overview: the landing page for one vehicle. What is it, what does it need next,
-// and what was done recently. Costs join it in Phase 3.
+// and what was done recently, plus a cost snapshot.
 
 import { requireAsset } from '#lib/server/access.ts';
 import { today } from '#lib/server/dates.ts';
@@ -7,6 +7,7 @@ import { getDb } from '#lib/server/db/index.ts';
 import { requireUser } from '#lib/server/guards.ts';
 import { listScheduleWithDue } from '#lib/server/schedule.ts';
 import { listServiceRecords } from '#lib/server/service.ts';
+import { costSnapshot } from '#lib/server/reports.ts';
 import { saveReadingFromForm } from '#lib/server/reading-form.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -20,7 +21,8 @@ export const load: PageServerLoad = ({ params, locals }) => {
 		today: today(),
 		upcoming: schedule.filter((x) => x.due.state !== 'done'),
 		hasSchedule: schedule.length > 0,
-		recentService: listServiceRecords(db, params.id, 5)
+		recentService: listServiceRecords(db, params.id, 5),
+		costs: costSnapshot(db, params.id, today())
 	};
 };
 

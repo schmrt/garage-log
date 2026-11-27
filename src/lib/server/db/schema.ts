@@ -272,7 +272,9 @@ export const serviceRecords = sqliteTable(
 			.notNull()
 			.default('self'),
 		shopName: text('shop_name').notNull().default(''),
-		notes: text('notes').notNull().default('')
+		notes: text('notes').notNull().default(''),
+		/** Space-separated lower-case tags, e.g. "winter diy". See src/lib/tags.ts. */
+		tags: text('tags').notNull().default('')
 	},
 	(t) => [index('service_records_asset_date_idx').on(t.assetId, t.date)]
 );
@@ -296,5 +298,84 @@ export const serviceLineItems = sqliteTable(
 	(t) => [
 		index('service_line_items_record_idx').on(t.serviceRecordId),
 		index('service_line_items_schedule_idx').on(t.scheduleItemId)
+	]
+);
+
+// ---------------------------------------------------------------- Money and files
+
+/** Money spent on an asset. A service's cost lives here once, linked to the record. */
+export const expenses = sqliteTable(
+	'expenses',
+	{
+		...standardColumns(),
+		assetId: text('asset_id')
+			.notNull()
+			.references(() => assets.id, { onDelete: 'cascade' }),
+		/** Plain calendar date, "YYYY-MM-DD". */
+		date: text('date').notNull(),
+		/** A built-in category name or one the user added. */
+		category: text('category').notNull(),
+		/** Whole cents (or the currency's smallest unit). */
+		amountCents: integer('amount_cents').notNull(),
+		/** ISO code, from the user's preference when entered. Never converted. */
+		currency: text('currency').notNull(),
+		vendor: text('vendor').notNull().default(''),
+		note: text('note').notNull().default(''),
+		/** Service, repair or upgrade, so reports can separate upkeep from the rest. Null for e.g. insurance. */
+		type: text('type', { enum: SERVICE_TYPES }),
+		/** Set when this is a service record's cost; deleted with the record. */
+		serviceRecordId: text('service_record_id').references(() => serviceRecords.id, {
+			onDelete: 'cascade'
+		}),
+		tags: text('tags').notNull().default('')
+	},
+	(t) => [
+		index('expenses_asset_date_idx').on(t.assetId, t.date),
+		unique('expenses_service_record_unique').on(t.serviceRecordId),
+		check('expenses_amount_not_negative', sql`${t.amountCents} >= 0`)
+	]
+);
+
+/** Categories a user added on top of the built-in ones. */
+export const expenseCategories = sqliteTable(
+	'expense_categories',
+	{
+		...standardColumns(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		name: text('name').notNull()
+	},
+	(t) => [unique('expense_categories_user_name').on(t.userId, t.name)]
+);
+
+/**
+ * A stored file: a receipt, photo or manual. Always belongs to an asset (for access checks)
+ * and optionally to one service record or expense. Deleted with whatever it belongs to.
+ */
+export const attachments = sqliteTable(
+	'attachments',
+	{
+		...standardColumns(),
+		assetId: text('asset_id')
+			.notNull()
+			.references(() => assets.id, { onDelete: 'cascade' }),
+		serviceRecordId: text('service_record_id').references(() => serviceRecords.id, {
+			onDelete: 'cascade'
+		}),
+		expenseId: text('expense_id').references(() => expenses.id, { onDelete: 'cascade' }),
+		/** The name it was uploaded with (HEIC photos get ".jpg"), shown to the user. */
+		fileName: text('file_name').notNull(),
+		/** image/jpeg, image/png, image/webp or application/pdf. */
+		mimeType: text('mime_type').notNull(),
+		sizeBytes: integer('size_bytes').notNull(),
+		/** Images get a small thumbnail stored next to them. */
+		hasThumbnail: integer('has_thumbnail', { mode: 'boolean' }).notNull().default(false),
+		tags: text('tags').notNull().default('')
+	},
+	(t) => [
+		index('attachments_asset_idx').on(t.assetId),
+		index('attachments_service_idx').on(t.serviceRecordId),
+		index('attachments_expense_idx').on(t.expenseId)
 	]
 );

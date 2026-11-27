@@ -21,3 +21,15 @@ export function heroFilePath(
 export function removeAssetFiles(dataDir: string, assetId: string): void {
 	fs.rmSync(assetUploadDir(dataDir, assetId), { recursive: true, force: true });
 }
+
+/** Where an attachment's file (or its thumbnail) is stored. */
+export function attachmentPath(
+	dataDir: string,
+	assetId: string,
+	attachmentId: string,
+	variant: 'original' | 'thumb',
+	extension: string
+): string {
+	const name = variant === 'thumb' ? `${attachmentId}-thumb.jpg` : `${attachmentId}.${extension}`;
+	return path.join(assetUploadDir(dataDir, assetId), 'files', name);
+}

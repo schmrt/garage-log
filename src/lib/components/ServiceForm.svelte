@@ -13,7 +13,9 @@
 		errors = {},
 		submitLabel,
 		today,
-		action
+		action,
+		currency,
+		tagOptions = []
 	}: {
 		items: { id: string; name: string; partsSpec: string }[];
 		meters: { id: string; name: string; unit: string }[];
@@ -22,6 +24,8 @@
 		submitLabel: string;
 		today: string;
 		action?: string;
+		currency: string;
+		tagOptions?: string[];
 	} = $props();
 
 	// svelte-ignore state_referenced_locally
@@ -47,6 +51,7 @@
 <form
 	method="POST"
 	{action}
+	enctype="multipart/form-data"
 	class="form"
 	use:enhance={() => {
 		busy = true;
@@ -158,12 +163,40 @@
 	</section>
 	{#if errors.lines}<p class="field-error">{errors.lines}</p>{/if}
 
-	<label class="label">
-		Notes
-		<textarea name="notes" maxlength="5000">{initial.notes}</textarea>
-	</label>
+	{#if !action}
+		<!-- Only when logging a new service: files can be added to an existing one on its page. -->
+		<label class="label">
+			Receipts or photos (optional)
+			<input
+				type="file"
+				name="files"
+				multiple
+				accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,application/pdf"
+			/>
+		</label>
+	{/if}
 
-	<p class="hint">Costs and receipts can be added from Phase 3.</p>
+	<section class="panel padded form">
+		<div class="pair">
+			<label>
+				Total cost ({currency})
+				<input name="cost" inputmode="decimal" value={initial.cost} placeholder="optional" />
+				{#if errors.cost}<span class="field-error">{errors.cost}</span>{/if}
+			</label>
+			<label>
+				Tags
+				<input name="tags" list="service-tags" value={initial.tags} placeholder="e.g. diy winter" />
+				<datalist id="service-tags">
+					{#each tagOptions as t (t)}<option value={t}></option>{/each}
+				</datalist>
+			</label>
+		</div>
+		<p class="hint">The cost is saved once, as this service's expense.</p>
+		<label>
+			Notes
+			<textarea name="notes" maxlength="5000">{initial.notes}</textarea>
+		</label>
+	</section>
 	<div class="button-row">
 		<button class="button" disabled={busy}>{submitLabel}</button>
 	</div>

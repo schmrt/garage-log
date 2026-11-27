@@ -7,6 +7,8 @@ import { openDatabase, setSharedConnection } from './db/index.ts';
 import { runMigrations } from './db/migrate.ts';
 import { deleteExpiredSessions } from './auth/sessions.ts';
 import { recordStartup } from './instance.ts';
+import { sweepOrphanFiles } from './attachments.ts';
+import { rebuildSearchIndex } from './search.ts';
 
 /** Migration SQL files live in /drizzle at the project root (copied into the Docker image). */
 const MIGRATIONS_FOLDER = path.resolve('drizzle');
@@ -25,6 +27,10 @@ export function startup(): void {
 
 	setSharedConnection(connection);
 	deleteExpiredSessions(connection.db);
+	// The search index is derived data, so rebuilding it keeps it exactly in step with the tables.
+	rebuildSearchIndex(connection.db);
+	const orphans = sweepOrphanFiles(connection.db, config.dataDir);
+	if (orphans > 0) console.log(`Removed ${orphans} stored file(s) no record points to.`);
 	const info = recordStartup(connection.db);
 	console.log(
 		`Started (start #${info.startCount}). Data: ${config.dataDir}. Time zone: ${config.timeZone}.`

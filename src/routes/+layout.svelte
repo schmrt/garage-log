@@ -20,7 +20,32 @@
 
 <header class="topbar">
 	<a class="brand" href={resolve('/')}>{APP_NAME}</a>
+	{#if data.user}
+		<!-- On wide screens a search box sits in the top bar; on phones, a search button. -->
+		<form method="GET" action={resolve('/search')} class="search" role="search">
+			<input type="search" name="q" placeholder="Search" aria-label="Search everything" />
+		</form>
+	{/if}
 	<div class="right">
+		{#if data.user}
+			<a class="icon-link search-icon" href={resolve('/search')} aria-label="Search">
+				<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+					<circle
+						cx="10.5"
+						cy="10.5"
+						r="6.5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+					/><path
+						d="M15.5 15.5 21 21"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+					/>
+				</svg>
+			</a>
+		{/if}
 		<ThemeToggle initial={data.theme} loggedIn={Boolean(data.user)} />
 		{#if data.user}
 			<a class="avatar" href={resolve('/account')} title="Account: {data.user.displayName}">
@@ -69,6 +94,32 @@
 		display: flex;
 		align-items: center;
 		gap: 0.4rem;
+	}
+	.search {
+		flex: 1;
+		max-width: 22rem;
+		display: none;
+	}
+	.search input {
+		min-height: 2.25rem;
+		padding: 0.3rem 0.75rem;
+		background: var(--page);
+		border: 0;
+	}
+	.icon-link {
+		width: var(--tap);
+		height: var(--tap);
+		display: grid;
+		place-items: center;
+		color: var(--text-muted);
+	}
+	@media (min-width: 720px) {
+		.search {
+			display: block;
+		}
+		.search-icon {
+			display: none;
+		}
 	}
 	.avatar {
 		width: var(--tap);
