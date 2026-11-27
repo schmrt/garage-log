@@ -27,6 +27,15 @@ const envSchema = z.object({
 	// "auto" (default): mark the session cookie Secure only when the request arrived over HTTPS.
 	COOKIE_SECURE: z.preprocess(emptyToUndefined, z.enum(['auto', 'true', 'false']).default('auto')),
 
+	// Local time of the daily reminder check, 24-hour "HH:MM" in the TZ time zone.
+	NOTIFY_TIME: z.preprocess(
+		emptyToUndefined,
+		z
+			.string()
+			.regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24-hour HH:MM, e.g. 08:00')
+			.default('08:00')
+	),
+
 	// How many backup copies to keep (nightly backups and pre-migration backups each keep this many).
 	BACKUP_RETENTION: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).default(7))
 });
@@ -41,6 +50,7 @@ export type Config = {
 	registration: 'invite' | 'open';
 	cookieSecure: 'auto' | 'true' | 'false';
 	backupRetention: number;
+	notifyTime: string;
 };
 
 /**
@@ -70,7 +80,8 @@ export function parseConfig(env: Record<string, string | undefined>): Config {
 		timeZone: e.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
 		registration: e.REGISTRATION,
 		cookieSecure: e.COOKIE_SECURE,
-		backupRetention: e.BACKUP_RETENTION
+		backupRetention: e.BACKUP_RETENTION,
+		notifyTime: e.NOTIFY_TIME
 	};
 }
 

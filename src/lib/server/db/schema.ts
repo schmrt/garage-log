@@ -235,7 +235,9 @@ export const scheduleItems = sqliteTable(
 		notes: text('notes').notNull().default(''),
 		/** Pre-fills the service record, e.g. "5.7 qt 0W-20, filter 04152-YZZA1". */
 		partsSpec: text('parts_spec').notNull().default(''),
-		active: integer('active', { mode: 'boolean' }).notNull().default(true)
+		active: integer('active', { mode: 'boolean' }).notNull().default(true),
+		/** Still shown as due, but never sends reminders. */
+		muted: integer('muted', { mode: 'boolean' }).notNull().default(false)
 	},
 	(t) => [index('schedule_items_asset_idx').on(t.assetId)]
 );
@@ -377,5 +379,86 @@ export const attachments = sqliteTable(
 		index('attachments_asset_idx').on(t.assetId),
 		index('attachments_service_idx').on(t.serviceRecordId),
 		index('attachments_expense_idx').on(t.expenseId)
+	]
+);
+
+// ---------------------------------------------------------------- Notifications
+
+/** Where a user's reminders go. Only Discord for now; `config` holds the type's settings as JSON. */
+export const notificationChannels = sqliteTable(
+	'notification_channels',
+	{
+		...standardColumns(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		type: text('type', { enum: ['discord'] }).notNull(),
+		name: text('name').notNull(),
+		/** JSON. For Discord: {"url": "..."}. A secret: never logged, left out of exports by default. */
+		config: text('config').notNull(),
+		/** Owned assets with no route of their own use this channel. */
+		isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false)
+	},
+	(t) => [index('notification_channels_user_idx').on(t.userId)]
+);
+
+/**
+ * One user's reminder choices for one asset: which channel (or none) and which triggers.
+ * No row means: owned assets go to the default channel with default triggers; shared ones get nothing.
+ */
+export const notificationRoutes = sqliteTable(
+	'notification_routes',
+	{
+		...standardColumns(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		assetId: text('asset_id')
+			.notNull()
+			.references(() => assets.id, { onDelete: 'cascade' }),
+		/** Null means "use my default channel"; see `enabled` to switch reminders off. */
+		channelId: text('channel_id').references(() => notificationChannels.id, {
+			onDelete: 'set null'
+		}),
+		enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+		dueSoon: integer('due_soon', { mode: 'boolean' }).notNull().default(true),
+		overdue: integer('overdue', { mode: 'boolean' }).notNull().default(true),
+		overdueRepeat: integer('overdue_repeat', { mode: 'boolean' }).notNull().default(true),
+		staleMeter: integer('stale_meter', { mode: 'boolean' }).notNull().default(true),
+		weeklyDigest: integer('weekly_digest', { mode: 'boolean' }).notNull().default(false)
+	},
+	(t) => [unique('notification_routes_user_asset').on(t.userId, t.assetId)]
+);
+
+/**
+ * Every message sent or attempted. `dedupeKey` names the event (item, state, occurrence), and
+ * the unique index makes it impossible to send the same reminder twice to one channel.
+ */
+export const notificationLog = sqliteTable(
+	'notification_log',
+	{
+		...standardColumns(),
+		channelId: text('channel_id')
+			.notNull()
+			.references(() => notificationChannels.id, { onDelete: 'cascade' }),
+		assetId: text('asset_id').references(() => assets.id, { onDelete: 'cascade' }),
+		scheduleItemId: text('schedule_item_id').references(() => scheduleItems.id, {
+			onDelete: 'cascade'
+		}),
+		dedupeKey: text('dedupe_key').notNull(),
+		kind: text('kind', {
+			enum: ['due_soon', 'overdue', 'overdue_repeat', 'stale_meter', 'digest', 'test']
+		}).notNull(),
+		/** One line saying what the reminder was about (no URLs or secrets). */
+		summary: text('summary').notNull(),
+		status: text('status', { enum: ['pending', 'sent', 'failed'] }).notNull(),
+		error: text('error'),
+		attempts: integer('attempts').notNull().default(0),
+		/** Calendar day the reminder was for, "YYYY-MM-DD"; used to space out overdue repeats. */
+		day: text('day').notNull()
+	},
+	(t) => [
+		unique('notification_log_channel_key').on(t.channelId, t.dedupeKey),
+		index('notification_log_created_idx').on(t.createdAt)
 	]
 );

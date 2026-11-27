@@ -3,7 +3,22 @@
 All notable changes are listed here. Versions match the Git tags and the version
 recorded in export files.
 
-## 0.4.0 — Phase 3: Expenses and files (unreleased)
+## 0.5.0 — Phase 4: Notifications (unreleased)
+
+- Discord notification channels: add a webhook, send a test, choose a default, delete. Webhook
+  URLs are shown only by their last four characters and never logged.
+- Reminders when an item becomes due soon and when it becomes overdue, repeated every 7 days
+  while it stays overdue (until done, snoozed or skipped), and a nudge when mileage hasn't been
+  updated for 30 days. An optional weekly digest on Mondays.
+- One message per vehicle per check, coloured by severity, with a link when BASE_URL is set.
+- A daily check at NOTIFY_TIME (new setting, default 08:00, in the server's time zone), plus a
+  check whenever mileage or a service is saved. Catches up if the server was off at that time.
+- A delivery log prevents duplicates (including after a restart), retries failures up to 5
+  times, honours Discord's rate limits, and shows failed deliveries on the Notifications page.
+- Per-vehicle Reminders tab: which channel (or none) and which kinds of reminder. Vehicles shared
+  with you stay quiet until you switch them on. Individual schedule items can be muted.
+
+## 0.4.0 — Phase 3: Expenses and files
 
 - Expenses with date, amount, category (built-in or your own), vendor, kind of work, tags and
   note; an Expenses tab with filters (dates, category, kind, tag), totals and CSV download.

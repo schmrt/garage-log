@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { Db } from './db/index.ts';
 import { field, parseForm } from './forms.ts';
 import { addReading, getMeter } from './meters.ts';
+import { queueAssetCheck } from './notify/scheduler.ts';
 
 export const readingSchema = z.object({
 	meterId: z.string().min(1),
@@ -29,5 +30,7 @@ export function saveReadingFromForm(db: Db, assetId: string, formData: FormData,
 		});
 	}
 	const { warning } = addReading(db, meter.id, parsed.data);
+	// A new reading can make something due, or end a "please update your mileage" nudge.
+	queueAssetCheck(assetId);
 	return { readingSaved: true, warning };
 }

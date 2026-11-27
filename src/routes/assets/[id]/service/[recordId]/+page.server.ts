@@ -20,6 +20,7 @@ import {
 	updateServiceRecord
 } from '#lib/server/service.ts';
 import { initialFromForm, initialFromRecord } from '#lib/server/service-form.ts';
+import { queueAssetCheck } from '#lib/server/notify/scheduler.ts';
 import { deleteFromForm, uploadFromForm } from '#lib/server/upload-actions.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -67,6 +68,7 @@ export const actions: Actions = {
 		// An existing cost keeps its currency; a new one uses the editor's.
 		const currency = expenseForServiceRecord(db, params.recordId)?.currency ?? user.prefCurrency;
 		const { warnings } = updateServiceRecord(db, asset.id, params.recordId, parsed.data, currency);
+		queueAssetCheck(asset.id);
 		const query = warnings.length > 0 ? `?warning=${encodeURIComponent(warnings[0])}` : '';
 		redirect(303, `/assets/${asset.id}/service/${params.recordId}${query}`);
 	},

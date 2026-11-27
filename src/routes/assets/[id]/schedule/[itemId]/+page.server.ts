@@ -14,6 +14,7 @@ import {
 	listScheduleWithDue,
 	scheduleItemSchema,
 	setScheduleItemActive,
+	setScheduleItemMuted,
 	skipScheduleItem,
 	snoozeScheduleItem,
 	updateScheduleItem
@@ -85,6 +86,18 @@ export const actions: Actions = {
 			return failFromError(e);
 		}
 		return { done: 'Snoozed.' };
+	},
+
+	mute: ({ params, locals }) => {
+		const asset = editableAsset(locals, params.id);
+		setScheduleItemMuted(getDb(), asset.id, requireItem(asset.id, params.itemId).id, true);
+		return { done: 'Muted. It still shows as due, but sends no reminders.' };
+	},
+
+	unmute: ({ params, locals }) => {
+		const asset = editableAsset(locals, params.id);
+		setScheduleItemMuted(getDb(), asset.id, requireItem(asset.id, params.itemId).id, false);
+		return { done: 'Reminders back on.' };
 	},
 
 	pause: ({ params, locals }) => {

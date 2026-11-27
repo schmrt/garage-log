@@ -35,5 +35,9 @@ describe('parseConfig', () => {
 		expect(() => parseConfig({ REGISTRATION: 'everyone' })).toThrow(/REGISTRATION/);
 		expect(() => parseConfig({ BACKUP_RETENTION: '0' })).toThrow(/BACKUP_RETENTION/);
 		expect(() => parseConfig({ BASE_URL: 'not a url' })).toThrow(/BASE_URL/);
+		expect(() => parseConfig({ NOTIFY_TIME: '8am' })).toThrow(/NOTIFY_TIME/);
+		expect(() => parseConfig({ NOTIFY_TIME: '24:00' })).toThrow(/NOTIFY_TIME/);
+		expect(parseConfig({}).notifyTime).toBe('08:00');
+		expect(parseConfig({ NOTIFY_TIME: '06:30' }).notifyTime).toBe('06:30');
 	});
 });

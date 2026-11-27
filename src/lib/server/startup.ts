@@ -9,6 +9,7 @@ import { deleteExpiredSessions } from './auth/sessions.ts';
 import { recordStartup } from './instance.ts';
 import { sweepOrphanFiles } from './attachments.ts';
 import { rebuildSearchIndex } from './search.ts';
+import { startScheduler } from './notify/scheduler.ts';
 
 /** Migration SQL files live in /drizzle at the project root (copied into the Docker image). */
 const MIGRATIONS_FOLDER = path.resolve('drizzle');
@@ -32,7 +33,9 @@ export function startup(): void {
 	const orphans = sweepOrphanFiles(connection.db, config.dataDir);
 	if (orphans > 0) console.log(`Removed ${orphans} stored file(s) no record points to.`);
 	const info = recordStartup(connection.db);
+	startScheduler();
 	console.log(
-		`Started (start #${info.startCount}). Data: ${config.dataDir}. Time zone: ${config.timeZone}.`
+		`Started (start #${info.startCount}). Data: ${config.dataDir}. Time zone: ${config.timeZone}. ` +
+			`Daily reminders at ${config.notifyTime}.`
 	);
 }

@@ -23,6 +23,7 @@
 		{ label: 'Expenses', href: resolve('/assets/[id]/expenses', { id: data.asset.id }) },
 		{ label: 'Files', href: resolve('/assets/[id]/files', { id: data.asset.id }) },
 		{ label: 'Readings', href: resolve('/assets/[id]/readings', { id: data.asset.id }) },
+		{ label: 'Reminders', href: resolve('/assets/[id]/notifications', { id: data.asset.id }) },
 		// Settings changes details, photo, meters and status, which only the owner may do.
 		...(data.role === 'owner'
 			? [{ label: 'Settings', href: resolve('/assets/[id]/settings', { id: data.asset.id }) }]

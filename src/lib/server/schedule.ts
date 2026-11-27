@@ -175,6 +175,19 @@ export function setScheduleItemActive(
 		.run();
 }
 
+/** A muted item still shows as due but sends no reminders. */
+export function setScheduleItemMuted(
+	db: Db,
+	assetId: string,
+	itemId: string,
+	muted: boolean
+): void {
+	db.update(scheduleItems)
+		.set({ muted })
+		.where(and(eq(scheduleItems.id, itemId), eq(scheduleItems.assetId, assetId)))
+		.run();
+}
+
 /** Deletes the item. Past service records keep their line text; only the link is cleared. */
 export function deleteScheduleItem(db: Db, assetId: string, itemId: string): void {
 	db.delete(scheduleItems)

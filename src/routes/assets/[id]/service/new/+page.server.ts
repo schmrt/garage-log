@@ -10,6 +10,7 @@ import { editableAsset } from '#lib/server/schedule-form.ts';
 import { knownTags } from '#lib/server/search.ts';
 import { createServiceRecord, parseServiceForm, serviceFormItems } from '#lib/server/service.ts';
 import { initialForNew, initialFromForm } from '#lib/server/service-form.ts';
+import { queueAssetCheck } from '#lib/server/notify/scheduler.ts';
 import { uploadFromForm } from '#lib/server/upload-actions.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -50,6 +51,7 @@ export const actions: Actions = {
 			});
 			if ('uploadError' in result) warnings.push(`Files were not saved: ${result.uploadError}`);
 		}
+		queueAssetCheck(asset.id);
 		const query = warnings.length > 0 ? `?warning=${encodeURIComponent(warnings.join(' '))}` : '';
 		redirect(303, `/assets/${asset.id}/service/${record.id}${query}`);
 	}

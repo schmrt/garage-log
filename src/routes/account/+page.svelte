@@ -118,6 +118,12 @@
 </section>
 
 <section class="panel">
+	<a class="panel-row nav-row" href={resolve('/account/notifications')}>
+		Notifications (Discord) <span aria-hidden="true">›</span>
+	</a>
+</section>
+
+<section class="panel">
 	{#if data.account.role === 'admin'}
 		<a class="panel-row nav-row" href={resolve('/admin/users')}>
 			Manage users <span aria-hidden="true">›</span>

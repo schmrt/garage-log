@@ -3,9 +3,9 @@
 A self-hosted maintenance tracker for cars, motorcycles, bikes and other equipment. Built for
 one person, a household or a few friends on a home server, reached over Tailscale.
 
-**Status:** Phase 3 (expenses and files). Accounts, vehicles with photos, mileage, maintenance
-schedules, service history, expenses, receipts and manuals, reports, and search. Discord
-reminders arrive in Phase 4. See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
+**Status:** Phase 4 (notifications). Accounts, vehicles with photos, mileage, maintenance
+schedules, service history, expenses, files, reports, search, and Discord reminders. Sharing,
+export/import and backups arrive in Phase 5. See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
 for the full plan and [CHANGELOG.md](CHANGELOG.md) for what is done.
 
 ## Install with Docker
@@ -35,6 +35,7 @@ Every setting is an environment variable. All are optional; see `.env.example` f
 | `ALLOWED_ORIGINS`  | (any)    | Comma-separated addresses the app may be opened from                       |
 | `BASE_URL`         | (none)   | Public address used in links inside notifications                          |
 | `TZ`               | `UTC`    | Time zone for the daily reminder check                                     |
+| `NOTIFY_TIME`      | `08:00`  | Local time of the daily reminder check                                     |
 | `REGISTRATION`     | `invite` | `invite` or `open` sign-up                                                 |
 | `COOKIE_SECURE`    | `auto`   | Secure flag on the login cookie: `auto`, `true` or `false`                 |
 | `BACKUP_RETENTION` | `7`      | How many backup copies to keep                                             |
@@ -49,6 +50,18 @@ Every setting is an environment variable. All are optional; see `.env.example` f
 - Every vehicle is private to its owner. The admin cannot see other people's vehicles.
   Sharing with other users arrives in Phase 5.
 - Forgotten password: the admin sets a new one on that user's page.
+
+## Reminders (Discord)
+
+1. In Discord: Server Settings → Integrations → Webhooks → New Webhook → Copy Webhook URL.
+2. In Garage Log: Account → Notifications → add the URL, then press **Send test**.
+3. Each vehicle's **Reminders** tab chooses the channel and which reminders to send.
+
+The check runs every day at `NOTIFY_TIME` in the server's `TZ`, and again whenever mileage or a
+service is saved. You get one message when an item becomes due soon, one when it becomes
+overdue, then one every 7 days while it stays overdue. If mileage hasn't been updated for
+30 days, you get a nudge. Nothing is ever sent twice, even after a restart. Set `BASE_URL` to
+include a link to the vehicle. Failed deliveries are listed on the Notifications page and retried.
 
 ## Upgrade
 

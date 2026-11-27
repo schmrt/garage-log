@@ -35,7 +35,10 @@
 <p><a href={resolve('/assets/[id]/schedule', { id: data.asset.id })}>‹ Schedule</a></p>
 <h1 class="page-title">{data.item.name}</h1>
 <p class="muted">
-	{describeInterval(data.item, unit, data.locale, fd)}{data.item.active ? '' : ' · Paused'}
+	{describeInterval(data.item, unit, data.locale, fd)}{data.item.active ? '' : ' · Paused'}{data
+		.item.muted
+		? ' · Reminders muted'
+		: ''}
 </p>
 
 {#if form && 'done' in form && form.done}<p class="muted" role="status">{form.done}</p>{/if}
@@ -105,6 +108,15 @@
 
 	<h2 class="panel-heading">More</h2>
 	<section class="panel padded button-row">
+		{#if data.item.muted}
+			<form method="POST" action="?/unmute" use:enhance={keep}>
+				<button class="button secondary">Unmute reminders</button>
+			</form>
+		{:else}
+			<form method="POST" action="?/mute" use:enhance={keep}>
+				<button class="button secondary">Mute reminders</button>
+			</form>
+		{/if}
 		{#if data.item.active}
 			<form method="POST" action="?/pause" use:enhance={keep}>
 				<button class="button secondary">Pause</button>
