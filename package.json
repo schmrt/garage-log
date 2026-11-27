@@ -1,6 +1,6 @@
 {
 	"name": "garage-log",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"private": true,
 	"type": "module",
 	"imports": {
@@ -46,6 +46,8 @@
 	"dependencies": {
 		"better-sqlite3": "^13.2.0",
 		"drizzle-orm": "^0.45.4",
+		"heic-decode": "^2.1.0",
+		"sharp": "^0.35.5",
 		"zod": "^4.6.7"
 	},
 	"engines": {

@@ -20,6 +20,10 @@
 	--status-soon: light-dark(#a35a00, #ffad33);
 	--status-overdue: light-dark(#c4271c, #ff5c50);
 
+	/* Neutral backdrop behind the built-in vehicle art. */
+	--art-bg-top: light-dark(#eef0f3, #2b2d31);
+	--art-bg-bottom: light-dark(#d7dae0, #1e1f23);
+
 	--font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	/* Display face for titles is still an open choice (see docs/DECISIONS.md). */
 	--font-display: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
@@ -94,4 +98,126 @@ a {
 }
 .muted {
 	color: var(--text-muted);
+}
+
+/* ---- Forms. Inputs are 44 px tall for thumbs and use 17 px text so iPhones do not zoom in. */
+.form {
+	display: grid;
+	gap: 1rem;
+}
+.form label,
+.label {
+	display: grid;
+	gap: 0.35rem;
+	font-size: 0.9rem;
+	color: var(--text-muted);
+}
+input:not([type='checkbox'], [type='radio'], [type='file'], [type='hidden']),
+select,
+textarea {
+	font: inherit;
+	font-size: 17px;
+	color: var(--text);
+	background: var(--panel);
+	border: 0.5px solid var(--hairline);
+	border-radius: 10px;
+	min-height: var(--tap);
+	padding: 0.5rem 0.75rem;
+	width: 100%;
+}
+textarea {
+	min-height: 6rem;
+	resize: vertical;
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible,
+a:focus-visible {
+	outline: 2px solid var(--action);
+	outline-offset: 1px;
+}
+.field-error {
+	color: var(--status-overdue);
+	font-size: 0.85rem;
+}
+.form-message {
+	color: var(--status-overdue);
+	margin: 0;
+}
+.notice {
+	color: var(--status-soon);
+	margin: 0;
+}
+.hint {
+	font-size: 0.85rem;
+	color: var(--text-muted);
+	margin: 0;
+}
+
+/* ---- Buttons. One blue for actions; destructive actions use red text, never red fills. */
+.button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4rem;
+	min-height: var(--tap);
+	padding: 0 1.1rem;
+	border: 0;
+	border-radius: 10px;
+	background: var(--action);
+	color: var(--action-text);
+	font: inherit;
+	font-weight: 600;
+	text-decoration: none;
+	cursor: pointer;
+}
+.button.secondary {
+	background: var(--panel);
+	color: var(--action);
+	border: 0.5px solid var(--hairline);
+}
+.button.danger {
+	background: var(--panel);
+	color: var(--status-overdue);
+	border: 0.5px solid var(--hairline);
+}
+.button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+.link-button {
+	background: none;
+	border: 0;
+	padding: 0;
+	min-height: var(--tap);
+	font: inherit;
+	color: var(--action);
+	cursor: pointer;
+}
+.button-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	align-items: center;
+}
+
+/* Narrow single-column card for login and setup screens. */
+.narrow {
+	max-width: 24rem;
+	margin: 2rem auto;
+}
+.panel.padded {
+	padding: 1rem;
+}
+.page-title {
+	font-size: 1.6rem;
+}
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }

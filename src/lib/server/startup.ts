@@ -5,6 +5,7 @@ import path from 'node:path';
 import { getConfig } from './config.ts';
 import { openDatabase, setSharedConnection } from './db/index.ts';
 import { runMigrations } from './db/migrate.ts';
+import { deleteExpiredSessions } from './auth/sessions.ts';
 import { recordStartup } from './instance.ts';
 
 /** Migration SQL files live in /drizzle at the project root (copied into the Docker image). */
@@ -23,6 +24,7 @@ export function startup(): void {
 	if (result.applied > 0) console.log(`Applied ${result.applied} database migration(s).`);
 
 	setSharedConnection(connection);
+	deleteExpiredSessions(connection.db);
 	const info = recordStartup(connection.db);
 	console.log(
 		`Started (start #${info.startCount}). Data: ${config.dataDir}. Time zone: ${config.timeZone}.`

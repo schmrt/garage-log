@@ -1,0 +1,25 @@
+// Add vehicle: asks only for type, name and current mileage (or hours).
+// Everything else can be filled in later on the asset's Settings tab.
+
+import { redirect } from '@sveltejs/kit';
+import { createAsset, newAssetSchema } from '#lib/server/assets.ts';
+import { today } from '#lib/server/dates.ts';
+import { getDb } from '#lib/server/db/index.ts';
+import { parseForm } from '#lib/server/forms.ts';
+import { requireUser } from '#lib/server/guards.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+export const load: PageServerLoad = ({ locals }) => {
+	const user = requireUser(locals);
+	return { distanceUnit: user.prefDistanceUnit };
+};
+
+export const actions: Actions = {
+	default: async ({ request, locals }) => {
+		const user = requireUser(locals);
+		const parsed = parseForm(newAssetSchema, await request.formData());
+		if (!parsed.ok) return parsed.failure;
+		const asset = createAsset(getDb(), user.id, parsed.data, today());
+		redirect(303, `/assets/${asset.id}`);
+	}
+};

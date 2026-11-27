@@ -37,3 +37,27 @@ Newest at the bottom of each section.
 - **Theme stored in a `theme` cookie until accounts exist.** The server reads it so the first paint is already the right colour. From Phase 1 a signed-in user's saved preference takes over.
 - **Colours use CSS `light-dark()`.** Each colour is defined once, and Auto/Light/Dark only switches `color-scheme`.
 - **Display font: a system serif stack for now** (Iowan Old Style / Palatino / Georgia). The final face is an open choice that depends on `docs/prototype.html`. It is one CSS variable (`--font-display`), so it is easy to change. No web fonts are fetched from outside.
+
+## Phase 1: accounts and garage
+
+- **Argon2id from Node's built-in `crypto.argon2`, not a package.** Stable in Node 26, so no native dependency. Settings follow OWASP's minimum (19 MiB, 2 passes, 1 lane). Hashes use the standard `$argon2id$...` text form.
+- **Sessions: a random 32-byte token in an httpOnly cookie; only its SHA-256 is stored.** Sessions last 30 days and extend when used after day 15. Changing a password logs out other devices.
+- **Login rate limit kept in memory.** 5 failures per username per address, or 20 per address, in 15 minutes. One process and under 20 users do not need a shared store. A restart clears it.
+- **Same message for wrong password, unknown user and disabled account.** It doesn't reveal which usernames exist. Unknown usernames still run a hash, so timing matches too.
+- **Invite links are single-use, expire after 7 days, and store only a hash.** The link uses `BASE_URL` when set, so a link made from a LAN address still points at the tailnet name.
+- **No access → 404; too little access → 403.** Strangers cannot tell whether an asset exists.
+- **Admin role grants no access to other people's assets.** This follows the spec. The admin also cannot disable, demote or delete themselves or the last active admin.
+- **Deleting a user asks whether their assets go to another user or are deleted.** Shares, sessions and garage order go with the user.
+- **Asset Settings (details, photo, meters, status, delete) are owner-only.** Editors can add and delete readings, per the roles table.
+- **Every asset page load checks access itself, not only the layout.** SvelteKit runs page and layout loads in parallel.
+- **Money is stored as whole cents (integer).** Avoids floating-point rounding. Shown with `Intl.NumberFormat` in the user's currency.
+- **Formatting locale comes from the browser's Accept-Language header.** The server sends it to the page, so server-rendered and browser-rendered text agree. Date style follows the user's preference.
+- **Fallback art is full colour.** The Decisions table says "silhouette art", but the later Look and feel section from the prototype review says full colour and rejects single-colour silhouettes. The later, more specific decision wins. Paint colour is picked from the asset's ID, so each vehicle keeps one colour.
+- **The asset header is 16:9 on desktop and 4:3 on phones.** The garage card is 16:9. A focal point (percent from left and top) keeps the subject in frame in both.
+- **Asset tabs show only what exists.** Overview, Readings and Settings for now. Other tabs are added in the phase that builds them.
+- **Garage order is one row per (user, asset) in `garage_positions`.** Assets without a saved position, such as newly shared ones, go at the end.
+
+### New dependencies
+
+- **sharp.** Resizes and re-encodes photos and drops all metadata, including GPS. Prebuilt for linux amd64 and arm64, so nothing is compiled.
+- **heic-decode** (libheif in WebAssembly). sharp's prebuilt build cannot decode iPhone HEIC because the HEVC codec is left out for licensing reasons. This decodes HEIC with no system libraries, on both architectures. Tested inside the Docker image on amd64 and arm64 with a real iPhone photo.

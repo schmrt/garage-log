@@ -48,16 +48,24 @@ describe('database', () => {
 	});
 
 	it('backs up an existing database before applying a new migration', () => {
-		const connection = openDatabase(path.join(dir, 'test.db'));
-		runMigrations(connection, options());
-		// Pretend the last migration has not run yet, as after an upgrade.
-		connection.sqlite.exec(
-			'DELETE FROM __drizzle_migrations WHERE created_at = (SELECT MAX(created_at) FROM __drizzle_migrations)'
+		// Simulate an upgrade: migrate with only the first migration, then with all of them.
+		const oldFolder = path.join(dir, 'old-migrations');
+		fs.mkdirSync(path.join(oldFolder, 'meta'), { recursive: true });
+		const journal = JSON.parse(
+			fs.readFileSync(path.join(migrationsFolder, 'meta', '_journal.json'), 'utf8')
+		) as { entries: { tag: string }[] };
+		const first = journal.entries[0];
+		journal.entries = [first];
+		fs.writeFileSync(path.join(oldFolder, 'meta', '_journal.json'), JSON.stringify(journal));
+		fs.copyFileSync(
+			path.join(migrationsFolder, `${first.tag}.sql`),
+			path.join(oldFolder, `${first.tag}.sql`)
 		);
-		connection.sqlite.exec('DROP TABLE app_settings');
 
+		const connection = openDatabase(path.join(dir, 'test.db'));
+		runMigrations(connection, { ...options(), migrationsFolder: oldFolder });
 		const result = runMigrations(connection, options());
-		expect(result.applied).toBe(1);
+		expect(result.applied).toBeGreaterThan(0);
 		expect(result.backupFile).toBeDefined();
 		expect(fs.existsSync(result.backupFile!)).toBe(true);
 		connection.sqlite.close();

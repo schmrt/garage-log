@@ -8,6 +8,13 @@
 			"when": 1795746451423,
 			"tag": "0000_initial",
 			"breakpoints": true
+		},
+		{
+			"idx": 1,
+			"version": "6",
+			"when": 1795749644472,
+			"tag": "0001_accounts_assets_meters",
+			"breakpoints": true
 		}
 	]
 }

@@ -3,8 +3,8 @@
 A self-hosted maintenance tracker for cars, motorcycles, bikes and other equipment. Built for
 one person, a household or a few friends on a home server, reached over Tailscale.
 
-**Status:** Phase 0 (foundation). The app runs, stores data and has light and dark themes.
-Accounts and the garage arrive in Phase 1. See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
+**Status:** Phase 1 (accounts and garage). You can create accounts, add vehicles with photos,
+and track mileage. Maintenance schedules arrive in Phase 2. See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
 for the full plan and [CHANGELOG.md](CHANGELOG.md) for what is done.
 
 ## Install with Docker
@@ -17,7 +17,8 @@ cd garage-log
 docker compose up -d --build
 ```
 
-Open `http://<server-address>:3000`. That works with no settings file. To change settings,
+Open `http://<server-address>:3000`. That works with no settings file. The first visit shows a
+setup screen that creates the admin account. To change settings,
 copy `.env.example` to `.env`, edit it, and run `docker compose up -d` again.
 
 All data (the database, uploaded files and backups) lives in the Docker volume
@@ -38,6 +39,15 @@ Every setting is an environment variable. All are optional; see `.env.example` f
 | `BACKUP_RETENTION` | `7`      | How many backup copies to keep                                             |
 | `DATA_DIR`         | `/data`  | Where data is stored (set by Compose; change only when running without it) |
 | `PORT`             | `3000`   | Port the server listens on inside the container                            |
+
+## Accounts
+
+- The first account is the admin. The admin adds people from **Account → Manage users**, either
+  by making a single-use invite link (valid 7 days) or by creating the account directly.
+- Set `REGISTRATION=open` to let anyone who can reach the app sign up.
+- Every vehicle is private to its owner. The admin cannot see other people's vehicles.
+  Sharing with other users arrives in Phase 5.
+- Forgotten password: the admin sets a new one on that user's page.
 
 ## Upgrade
 
@@ -122,7 +132,14 @@ npm run dev
 | `npm run db:generate` | Write a migration after editing `src/lib/server/db/schema.ts`  |
 | `npm run db:studio`   | Browse the local database in a web UI                          |
 
-Local data goes in `./data` (ignored by Git). Project layout:
+Local data goes in `./data` (ignored by Git); delete that folder to start again from the
+setup screen. The HEIC photo test runs only when you point it at an iPhone photo:
+
+```bash
+HEIC_SAMPLE=~/Pictures/some-photo.heic npm test
+```
+
+Project layout:
 
 ```
 src/

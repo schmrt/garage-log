@@ -1,7 +1,9 @@
 // Database tables, written as TypeScript. `npm run db:generate` turns changes here
 // into a new SQL migration file in /drizzle, which runs automatically at startup.
 
-import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+import { check, index, integer, real, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core';
+import { ASSET_STATUSES, ASSET_TYPES, METER_UNITS } from '../../asset-types.ts';
 import { newId, nowUtc } from '../ids.ts';
 
 // Every table gets these three columns (see Rules in docs/REQUIREMENTS.md).
@@ -24,3 +26,164 @@ export const appSettings = sqliteTable('app_settings', {
 	key: text('key').notNull().unique(),
 	value: text('value').notNull()
 });
+
+// ---------------------------------------------------------------- Accounts
+
+export const users = sqliteTable('users', {
+	...standardColumns(),
+	/** Always stored lower-case so "Ryan" and "ryan" are the same login. */
+	username: text('username').notNull().unique(),
+	displayName: text('display_name').notNull(),
+	/** Argon2id hash in the standard "$argon2id$v=19$..." text form. Never the password itself. */
+	passwordHash: text('password_hash').notNull(),
+	role: text('role', { enum: ['admin', 'user'] })
+		.notNull()
+		.default('user'),
+	/** Set when the admin disables the account; disabled users cannot log in. */
+	disabledAt: text('disabled_at'),
+
+	// Preferences. Defaults follow the "Default units and currency" open question.
+	prefDistanceUnit: text('pref_distance_unit', { enum: ['mi', 'km'] })
+		.notNull()
+		.default('mi'),
+	prefVolumeUnit: text('pref_volume_unit', { enum: ['gal_us', 'gal_uk', 'l'] })
+		.notNull()
+		.default('gal_us'),
+	prefCurrency: text('pref_currency').notNull().default('USD'),
+	prefDateFormat: text('pref_date_format', { enum: ['auto', 'iso', 'mdy', 'dmy'] })
+		.notNull()
+		.default('auto'),
+	prefTheme: text('pref_theme', { enum: ['auto', 'light', 'dark'] })
+		.notNull()
+		.default('auto')
+});
+
+/** One row per logged-in browser. The cookie holds a random token; we store only its hash. */
+export const sessions = sqliteTable(
+	'sessions',
+	{
+		...standardColumns(),
+		tokenHash: text('token_hash').notNull().unique(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		expiresAt: text('expires_at').notNull()
+	},
+	(t) => [index('sessions_user_idx').on(t.userId)]
+);
+
+/** Single-use sign-up links created by the admin. */
+export const invites = sqliteTable('invites', {
+	...standardColumns(),
+	tokenHash: text('token_hash').notNull().unique(),
+	createdBy: text('created_by')
+		.notNull()
+		.references(() => users.id, { onDelete: 'cascade' }),
+	/** Optional reminder of who the link is for, shown in the admin list. */
+	note: text('note').notNull().default(''),
+	expiresAt: text('expires_at').notNull(),
+	usedAt: text('used_at'),
+	usedBy: text('used_by').references(() => users.id, { onDelete: 'set null' })
+});
+
+// ---------------------------------------------------------------- Assets
+
+export const assets = sqliteTable(
+	'assets',
+	{
+		...standardColumns(),
+		ownerId: text('owner_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'restrict' }),
+		type: text('type', { enum: ASSET_TYPES }).notNull(),
+		name: text('name').notNull(),
+		make: text('make').notNull().default(''),
+		model: text('model').notNull().default(''),
+		year: integer('year'),
+		vin: text('vin').notNull().default(''),
+		plate: text('plate').notNull().default(''),
+		/** Plain calendar date, "YYYY-MM-DD". */
+		purchaseDate: text('purchase_date'),
+		/** Money is stored as whole cents (or the currency's smallest unit) to avoid rounding. */
+		purchasePriceCents: integer('purchase_price_cents'),
+		notes: text('notes').notNull().default(''),
+		status: text('status', { enum: ASSET_STATUSES }).notNull().default('active'),
+		/** ID of the current hero photo's files on disk; null shows the built-in art. */
+		heroImage: text('hero_image'),
+		/** Focal point as percentages (0–100) from the left and top; keeps the subject in frame. */
+		heroFocusX: real('hero_focus_x').notNull().default(50),
+		heroFocusY: real('hero_focus_y').notNull().default(50)
+	},
+	(t) => [index('assets_owner_idx').on(t.ownerId)]
+);
+
+/** Gives a non-owner access to an asset. The sharing screens arrive in Phase 5. */
+export const assetShares = sqliteTable(
+	'asset_shares',
+	{
+		...standardColumns(),
+		assetId: text('asset_id')
+			.notNull()
+			.references(() => assets.id, { onDelete: 'cascade' }),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		role: text('role', { enum: ['viewer', 'editor'] }).notNull()
+	},
+	(t) => [unique('asset_shares_asset_user').on(t.assetId, t.userId)]
+);
+
+/** Each user's own order of cards on the garage screen. */
+export const garagePositions = sqliteTable(
+	'garage_positions',
+	{
+		...standardColumns(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		assetId: text('asset_id')
+			.notNull()
+			.references(() => assets.id, { onDelete: 'cascade' }),
+		position: integer('position').notNull()
+	},
+	(t) => [unique('garage_positions_user_asset').on(t.userId, t.assetId)]
+);
+
+// ---------------------------------------------------------------- Meters
+
+export const READING_SOURCES = ['manual', 'service', 'fuel', 'integration', 'api'] as const;
+
+/** A running counter on an asset: odometer miles, engine hours, ride hours. */
+export const meters = sqliteTable(
+	'meters',
+	{
+		...standardColumns(),
+		assetId: text('asset_id')
+			.notNull()
+			.references(() => assets.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		/** Stored values are in this unit and are never converted. */
+		unit: text('unit', { enum: METER_UNITS }).notNull(),
+		isPrimary: integer('is_primary', { mode: 'boolean' }).notNull().default(false)
+	},
+	(t) => [index('meters_asset_idx').on(t.assetId)]
+);
+
+export const meterReadings = sqliteTable(
+	'meter_readings',
+	{
+		...standardColumns(),
+		meterId: text('meter_id')
+			.notNull()
+			.references(() => meters.id, { onDelete: 'cascade' }),
+		/** Plain calendar date, "YYYY-MM-DD". */
+		date: text('date').notNull(),
+		value: real('value').notNull(),
+		source: text('source', { enum: READING_SOURCES }).notNull().default('manual'),
+		note: text('note').notNull().default('')
+	},
+	(t) => [
+		index('meter_readings_meter_date_idx').on(t.meterId, t.date),
+		check('meter_readings_value_not_negative', sql`${t.value} >= 0`)
+	]
+);

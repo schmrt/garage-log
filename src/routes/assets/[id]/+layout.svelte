@@ -1,0 +1,60 @@
+<!-- Frame for an asset's pages: back link and the tab bar. Tabs for later phases
+     (Schedule, History, Expenses...) are added as those phases are built. -->
+<script lang="ts">
+	import { page } from '$app/state';
+	import { resolve } from '$app/paths';
+	import type { LayoutProps } from './$types';
+
+	let { data, children }: LayoutProps = $props();
+
+	const tabs = $derived([
+		{ label: 'Overview', href: resolve('/assets/[id]', { id: data.asset.id }) },
+		{ label: 'Readings', href: resolve('/assets/[id]/readings', { id: data.asset.id }) },
+		// Settings changes details, photo, meters and status, which only the owner may do.
+		...(data.role === 'owner'
+			? [{ label: 'Settings', href: resolve('/assets/[id]/settings', { id: data.asset.id }) }]
+			: [])
+	]);
+</script>
+
+<p class="back"><a href={resolve('/')}>‹ Garage</a></p>
+
+<nav class="tabs" aria-label="Asset sections">
+	{#each tabs as tab (tab.href)}
+		<a href={tab.href} aria-current={page.url.pathname === tab.href ? 'page' : undefined}>
+			{tab.label}
+		</a>
+	{/each}
+</nav>
+
+{@render children()}
+
+<style>
+	.back {
+		margin: 0 0 0.5rem;
+	}
+	.tabs {
+		display: flex;
+		gap: 0.25rem;
+		overflow-x: auto;
+		scrollbar-width: none; /* Scrolls sideways on tiny screens without showing a bar. */
+		margin: 0 0 1rem;
+		border-bottom: 0.5px solid var(--hairline);
+	}
+	.tabs a {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--tap);
+		padding: 0 0.75rem;
+		color: var(--text-muted);
+		text-decoration: none;
+		white-space: nowrap;
+		border-bottom: 2px solid transparent;
+		margin-bottom: -0.5px;
+	}
+	.tabs a[aria-current='page'] {
+		color: var(--text);
+		border-bottom-color: var(--text);
+		font-weight: 600;
+	}
+</style>

@@ -1,9 +1,9 @@
 <!-- Three-way theme switch for the top bar: Auto (follow the device), Light, Dark.
-     Saves the choice in a cookie; from Phase 1 it will also save to the user's preferences. -->
+     Saves to a cookie, and to the user's preferences when logged in. -->
 <script lang="ts">
 	import { THEMES, themeCookie, type Theme } from '#lib/theme.ts';
 
-	let { initial }: { initial: Theme } = $props();
+	let { initial, loggedIn }: { initial: Theme; loggedIn: boolean } = $props();
 
 	// $state makes `current` reactive: changing it redraws the buttons.
 	// It starts from the server's value and is then changed only by clicks.
@@ -16,6 +16,14 @@
 		current = theme;
 		document.documentElement.dataset.theme = theme;
 		document.cookie = themeCookie(theme);
+		if (loggedIn) {
+			// Fire and forget: the page already shows the new theme, so a failed save is harmless.
+			void fetch('/account/theme', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ theme })
+			});
+		}
 	}
 </script>
 
@@ -37,8 +45,8 @@
 	button {
 		/* 44 px tall tap area, drawn as a compact segmented control. */
 		min-height: var(--tap);
-		min-width: 3.25rem;
-		padding: 0 0.6rem;
+		min-width: 3rem;
+		padding: 0 0.5rem;
 		border: 0;
 		border-radius: 7px;
 		background: transparent;
@@ -47,13 +55,16 @@
 		font-size: 0.85rem;
 		cursor: pointer;
 	}
+	@media (max-width: 380px) {
+		button {
+			min-width: 2.6rem;
+			padding: 0 0.3rem;
+			font-size: 0.8rem;
+		}
+	}
 	button[aria-pressed='true'] {
 		background: var(--panel);
 		color: var(--text);
 		box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
-	}
-	button:focus-visible {
-		outline: 2px solid var(--action);
-		outline-offset: 1px;
 	}
 </style>
