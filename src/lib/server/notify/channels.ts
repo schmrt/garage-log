@@ -1,7 +1,7 @@
-// Delivery channels behind one small interface, so ntfy, a generic webhook or email can be
-// added later without touching the reminder logic. Discord is the only type for now.
+// Delivery channels behind one small interface, so new kinds (ntfy, email) can be added
+// without touching the reminder logic. Two kinds so far: Discord, and a generic JSON webhook.
 
-import { APP_NAME } from '../../app-info.ts';
+import { APP_NAME, APP_VERSION } from '../../app-info.ts';
 
 /** What the reminder logic hands to a channel. Channels decide how to present it. */
 export type Message = {
@@ -140,12 +140,106 @@ export class DiscordChannel implements Channel {
 	}
 }
 
+// ---------------------------------------------------------------- Generic webhook
+
+/**
+ * True for an http(s) URL without a user name or password in it. Any host is allowed, including
+ * addresses on your own network (Home Assistant, Node-RED), since that is what this is for.
+ */
+export function isWebhookUrl(value: string): boolean {
+	try {
+		const url = new URL(value);
+		return (
+			(url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password
+		);
+	} catch {
+		return false;
+	}
+}
+
+/** "homeassistant.local …wxyz": the host is useful to see; the path may hold a secret. */
+export function maskWebhook(value: string): string {
+	try {
+		return `${new URL(value).host} ${maskSecret(value)}`;
+	} catch {
+		return maskSecret(value);
+	}
+}
+
+/** The JSON a generic webhook receives. Documented in the README; exported for tests. */
+export function webhookPayload(message: Message, now = new Date()) {
+	return {
+		app: APP_NAME,
+		version: APP_VERSION,
+		sentAt: now.toISOString(),
+		title: message.title,
+		url: message.url ?? null,
+		severity: message.severity,
+		items: message.lines.map((l) => ({ label: l.label, text: l.text })),
+		footer: message.footer ?? null
+	};
+}
+
+export class WebhookChannel implements Channel {
+	constructor(
+		private url: string,
+		private http: Fetch = fetch,
+		private sleep: Sleep = realSleep
+	) {}
+
+	async send(message: Message): Promise<SendResult> {
+		const body = JSON.stringify(webhookPayload(message));
+		for (let attempt = 1; attempt <= 3; attempt++) {
+			let response: Response;
+			try {
+				response = await this.http(this.url, {
+					method: 'POST',
+					headers: {
+						'content-type': 'application/json',
+						'user-agent': `${APP_NAME}/${APP_VERSION}`
+					},
+					body,
+					// Never follow a redirect: the saved URL is the only address we call.
+					redirect: 'manual',
+					signal: AbortSignal.timeout(10_000)
+				});
+			} catch (e) {
+				const reason =
+					e instanceof Error && e.name === 'TimeoutError' ? 'timed out' : 'could not connect';
+				return { ok: false, error: `The webhook ${reason}.`, permanent: false };
+			}
+			if (response.ok) return { ok: true };
+			if (response.status === 429 && attempt < 3) {
+				const seconds = Number(response.headers.get('retry-after') ?? 1);
+				if (!Number.isFinite(seconds) || seconds > 60)
+					return {
+						ok: false,
+						error: 'The webhook is rate-limiting; will retry later.',
+						permanent: false
+					};
+				await this.sleep(Math.ceil(seconds * 1000) + 100);
+				continue;
+			}
+			// Other 4xx answers mean the request itself is wrong; trying again will not help.
+			const permanent = response.status >= 400 && response.status < 500 && response.status !== 408;
+			return { ok: false, error: `The webhook returned HTTP ${response.status}.`, permanent };
+		}
+		return {
+			ok: false,
+			error: 'The webhook kept rate-limiting; will retry later.',
+			permanent: false
+		};
+	}
+}
+
 /** Turns a saved channel row into something that can send. */
 export function channelFor(
-	row: { type: 'discord'; config: string },
+	row: { type: 'discord' | 'webhook'; config: string },
 	http?: Fetch,
 	sleep?: Sleep
 ): Channel {
 	const config = JSON.parse(row.config) as { url: string };
-	return new DiscordChannel(config.url, http, sleep);
+	return row.type === 'webhook'
+		? new WebhookChannel(config.url, http, sleep)
+		: new DiscordChannel(config.url, http, sleep);
 }

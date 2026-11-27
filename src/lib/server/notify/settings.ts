@@ -7,27 +7,38 @@ import type { Db } from '../db/index.ts';
 import { notificationChannels, notificationLog, notificationRoutes } from '../db/schema.ts';
 import { UserError } from '../errors.ts';
 import { field } from '../forms.ts';
-import { isDiscordWebhookUrl, maskSecret } from './channels.ts';
+import { isDiscordWebhookUrl, isWebhookUrl, maskSecret, maskWebhook } from './channels.ts';
 
 export type ChannelRow = typeof notificationChannels.$inferSelect;
 export type SafeChannel = {
 	id: string;
 	name: string;
-	type: 'discord';
+	type: 'discord' | 'webhook';
 	isDefault: boolean;
 	masked: string;
 };
 
-export const channelSchema = z.object({
-	name: field.requiredText('Name', 60),
-	url: z
-		.string()
-		.trim()
-		.refine(
-			isDiscordWebhookUrl,
-			'Paste a Discord webhook URL (https://discord.com/api/webhooks/…).'
-		)
-});
+/** A Discord webhook must be on Discord's own hosts; a generic webhook may be any http(s) URL. */
+export const channelSchema = z
+	.object({
+		type: z.enum(['discord', 'webhook']).default('discord'),
+		name: field.requiredText('Name', 60),
+		url: z.string().trim().max(2000, 'That URL is too long.')
+	})
+	.superRefine((v, ctx) => {
+		if (v.type === 'discord' && !isDiscordWebhookUrl(v.url))
+			ctx.addIssue({
+				code: 'custom',
+				path: ['url'],
+				message: 'Paste a Discord webhook URL (https://discord.com/api/webhooks/…).'
+			});
+		if (v.type === 'webhook' && !isWebhookUrl(v.url))
+			ctx.addIssue({
+				code: 'custom',
+				path: ['url'],
+				message: 'Enter an http:// or https:// address, without a user name or password in it.'
+			});
+	});
 
 function toSafe(row: ChannelRow): SafeChannel {
 	const { url } = JSON.parse(row.config) as { url: string };
@@ -36,7 +47,7 @@ function toSafe(row: ChannelRow): SafeChannel {
 		name: row.name,
 		type: row.type,
 		isDefault: row.isDefault,
-		masked: maskSecret(url)
+		masked: row.type === 'webhook' ? maskWebhook(url) : maskSecret(url)
 	};
 }
 
@@ -59,11 +70,11 @@ export function getChannel(db: Db, userId: string, channelId: string): ChannelRo
 		.get();
 }
 
-/** Adds a Discord channel. A user's first channel becomes their default. */
+/** Adds a Discord or webhook channel. A user's first channel becomes their default. */
 export function addChannel(
 	db: Db,
 	userId: string,
-	input: z.infer<typeof channelSchema>
+	input: { type?: 'discord' | 'webhook'; name: string; url: string }
 ): ChannelRow {
 	const isFirst = !db
 		.select()
@@ -74,7 +85,7 @@ export function addChannel(
 		.insert(notificationChannels)
 		.values({
 			userId,
-			type: 'discord',
+			type: input.type ?? 'discord',
 			name: input.name,
 			config: JSON.stringify({ url: input.url }),
 			isDefault: isFirst

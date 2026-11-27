@@ -3,9 +3,11 @@
 A self-hosted maintenance tracker for cars, motorcycles, bikes and other equipment. Built for
 one person, a household or a few friends on a home server, reached over Tailscale.
 
-**Status:** Phase 5 (sharing and portability). Accounts, vehicles with photos, mileage,
-maintenance schedules, service history, expenses, files, reports, search, Discord reminders,
-sharing, export/import, spreadsheet import and backups. Phase 6 (extras) is next. See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
+**Status:** Phase 6a (extras, first half). Accounts, vehicles with photos, mileage,
+maintenance schedules, service history, expenses, files, reports, search, Discord and webhook
+reminders, sharing, export/import, spreadsheet import, backups, fuel log, recurring costs,
+saved templates, home-screen install and a REST API. Phase 6b (projects board, specs,
+components, inspections) is next. See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
 for the full plan and [CHANGELOG.md](CHANGELOG.md) for what is done.
 
 ## Install with Docker
@@ -47,11 +49,11 @@ Every setting is an environment variable. All are optional; see `.env.example` f
 - The first account is the admin. The admin adds people from **Account → Manage users**, either
   by making a single-use invite link (valid 7 days) or by creating the account directly.
 - Set `REGISTRATION=open` to let anyone who can reach the app sign up.
-- Every vehicle is private to its owner. The admin cannot see other people's vehicles.
-  Sharing with other users arrives in Phase 5.
+- Every vehicle is private to its owner unless shared (see Sharing). The admin cannot see other
+  people's vehicles.
 - Forgotten password: the admin sets a new one on that user's page.
 
-## Reminders (Discord)
+## Reminders (Discord or webhook)
 
 1. In Discord: Server Settings → Integrations → Webhooks → New Webhook → Copy Webhook URL.
 2. In Garage Log: Account → Notifications → add the URL, then press **Send test**.
@@ -62,6 +64,82 @@ service is saved. You get one message when an item becomes due soon, one when it
 overdue, then one every 7 days while it stays overdue. If mileage hasn't been updated for
 30 days, you get a nudge. Nothing is ever sent twice, even after a restart. Set `BASE_URL` to
 include a link to the vehicle. Failed deliveries are listed on the Notifications page and retried.
+
+**Generic webhook:** choose "Generic webhook (JSON)" as the channel type to have reminders POSTed
+to any `http(s)` address, such as a Home Assistant webhook automation or your own script:
+
+```json
+{
+	"app": "Garage Log",
+	"version": "0.7.0",
+	"sentAt": "2026-11-27T15:00:00.000Z",
+	"title": "Tacoma",
+	"url": "https://garage.example.ts.net/assets/…",
+	"severity": "overdue",
+	"items": [{ "label": "Engine oil and filter", "text": "312 mi overdue" }],
+	"footer": "Garage Log"
+}
+```
+
+`severity` is `overdue`, `due_soon` or `info`; `url` is null without `BASE_URL`. The address is
+treated as a secret, and redirects are not followed.
+
+## Fuel, recurring costs and templates
+
+- **Fuel log:** switch it on in a vehicle's **Settings → Sections**. Each fill-up records the
+  odometer, amount and price, and adds a mileage reading and a fuel expense. Economy (mpg, UK mpg
+  or L/100 km, from your volume preference) is measured between full tanks; tick "I missed
+  logging the fill-up before this one" when there is a gap. Fill-ups can also be imported from a
+  spreadsheet.
+- **Recurring costs:** Expenses tab → **Add a recurring cost** (weekly, monthly, every 3 months or
+  yearly). An expense is entered on each date; a first date in the past fills in the entries since
+  then. Sold or archived vehicles stop collecting entries.
+- **Your own starter schedule:** Schedule tab → **Save this schedule as my template**. It is offered
+  when you add a vehicle and on any vehicle's starter schedule, with intervals converted between
+  miles and kilometres. Manage them under Account → My templates.
+
+## Phone home screen
+
+Open the app in the phone's browser and choose **Add to Home Screen** (Safari: Share menu;
+Chrome: ⋮ menu). It opens full-screen like an app. An internet or tailnet connection is still
+needed; there is no offline mode.
+
+## REST API (Home Assistant and scripts)
+
+Create a token under **Account → API tokens**. It is shown once; send it as
+`Authorization: Bearer glt_…`. A token can do what its user can, no more. The description is at
+`/api/v1/openapi.json`.
+
+| Method and path                     | What it does                                          |
+| ----------------------------------- | ----------------------------------------------------- |
+| `GET /api/v1/assets`                | Your vehicles with their due status                   |
+| `GET /api/v1/assets/{id}`           | One vehicle with meters and every schedule item       |
+| `GET /api/v1/due`                   | Items due soon or overdue, with `overdueCount`        |
+| `POST /api/v1/assets/{id}/readings` | Add a mileage reading: `{"value": 48250}`             |
+| `POST /api/v1/assets/{id}/service`  | Log a service: `{"items": [{"scheduleItemId": "…"}]}` |
+
+Home Assistant sensor for the overdue count (in `configuration.yaml`):
+
+```yaml
+sensor:
+  - platform: rest
+    name: Garage overdue
+    resource: http://garage.local:3000/api/v1/due
+    headers:
+      Authorization: Bearer glt_your_token
+    value_template: '{{ value_json.overdueCount }}'
+```
+
+Post a mileage reading from a script:
+
+```bash
+curl -X POST http://garage.local:3000/api/v1/assets/ASSET_ID/readings \
+  -H "Authorization: Bearer glt_your_token" -H "Content-Type: application/json" \
+  -d '{"value": 48250}'
+```
+
+The asset ID is in the vehicle page's address. If you set `ALLOWED_ORIGINS`, the address scripts
+use must be on that list too. The API ignores the login cookie, so it only works with a token.
 
 ## Upgrade
 
@@ -105,12 +183,14 @@ docker compose start
 Account → **Export and import**:
 
 - **Export** everything you own, one vehicle (its Settings tab), or, as admin, the whole
-  instance, as a `.zip`. Discord webhook URLs are only included if you choose "with secrets".
+  instance, as a `.zip`. Webhook URLs are only included if you choose "with secrets"; API tokens
+  never are.
 - **Import** a `.zip` from another Garage Log: upload it, check the preview (new, updated,
   unchanged), then choose **Merge** (default), **Import as a copy**, or, as admin, **Full restore**.
   Nothing changes until you confirm. The format is described in
   [docs/EXPORT_FORMAT.md](docs/EXPORT_FORMAT.md).
-- **Import from a spreadsheet** (.xlsx or .csv): service history, expenses or mileage readings.
+- **Import from a spreadsheet** (.xlsx or .csv): service history, expenses, mileage readings or
+  fill-ups.
   The app guesses which column is which (and remembers your choices). It previews every row as
   ready, already here, or invalid with a reason. Invalid rows download as a CSV to fix, and each
   import can be undone. Templates are on the same page.
@@ -121,58 +201,6 @@ A vehicle's owner shares it from its **Settings** tab with another user, who **c
 (read-only) or **can edit** (log service, expenses, readings, files and change the schedule).
 Ownership can be handed to someone else from the same tab. The admin role does not grant access
 to other people's vehicles.
-
-## Accounts
-
-- The first account is the admin. The admin adds people from **Account → Manage users**, either
-  by making a single-use invite link (valid 7 days) or by creating the account directly.
-- Set `REGISTRATION=open` to let anyone who can reach the app sign up.
-- Every vehicle is private to its owner. The admin cannot see other people's vehicles.
-  Sharing with other users arrives in Phase 5.
-- Forgotten password: the admin sets a new one on that user's page.
-
-## Reminders (Discord)
-
-1. In Discord: Server Settings → Integrations → Webhooks → New Webhook → Copy Webhook URL.
-2. In Garage Log: Account → Notifications → add the URL, then press **Send test**.
-3. Each vehicle's **Reminders** tab chooses the channel and which reminders to send.
-
-The check runs every day at `NOTIFY_TIME` in the server's `TZ`, and again whenever mileage or a
-service is saved. You get one message when an item becomes due soon, one when it becomes
-overdue, then one every 7 days while it stays overdue. If mileage hasn't been updated for
-30 days, you get a nudge. Nothing is ever sent twice, even after a restart. Set `BASE_URL` to
-include a link to the vehicle. Failed deliveries are listed on the Notifications page and retried.
-
-## Upgrade
-
-```bash
-git pull
-docker compose up -d --build
-```
-
-Database changes run automatically at startup. Before applying them, the app copies the
-database to `/data/backups/pre-migration-<time>.db`.
-
-## Back up and restore
-
-The whole app state is the `/data` volume. Full backups from inside the app arrive in Phase 5.
-Until then, back up by copying the volume while the app is stopped:
-
-```bash
-docker compose stop
-docker run --rm -v garage-log_garage-log-data:/data -v "$PWD":/backup busybox tar czf /backup/garage-log-backup.tgz -C /data .
-docker compose start
-```
-
-To restore, stop the container, replace the contents of `/data` with the backup, and start it:
-
-```bash
-docker compose stop
-docker run --rm -v garage-log_garage-log-data:/data -v "$PWD":/backup busybox sh -c "rm -rf /data/* && tar xzf /backup/garage-log-backup.tgz -C /data"
-docker compose start
-```
-
-(The volume name is `<folder name>_garage-log-data`; `docker volume ls` shows it.)
 
 ## Tailscale access
 

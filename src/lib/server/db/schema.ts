@@ -118,7 +118,9 @@ export const assets = sqliteTable(
 		heroImage: text('hero_image'),
 		/** Focal point as percentages (0–100) from the left and top; keeps the subject in frame. */
 		heroFocusX: real('hero_focus_x').notNull().default(50),
-		heroFocusY: real('hero_focus_y').notNull().default(50)
+		heroFocusY: real('hero_focus_y').notNull().default(50),
+		/** Shows the Fuel tab. Off by default: bikes and mowers have no use for it. */
+		fuelEnabled: integer('fuel_enabled', { mode: 'boolean' }).notNull().default(false)
 	},
 	(t) => [index('assets_owner_idx').on(t.ownerId)]
 );
@@ -191,6 +193,8 @@ export const meterReadings = sqliteTable(
 		serviceRecordId: text('service_record_id').references(() => serviceRecords.id, {
 			onDelete: 'cascade'
 		}),
+		/** Set when the reading came from a fill-up; deleted along with it. */
+		fuelEntryId: text('fuel_entry_id').references(() => fuelEntries.id, { onDelete: 'cascade' }),
 		importBatchId: text('import_batch_id')
 	},
 	(t) => [
@@ -333,11 +337,18 @@ export const expenses = sqliteTable(
 			onDelete: 'cascade'
 		}),
 		tags: text('tags').notNull().default(''),
-		importBatchId: text('import_batch_id')
+		importBatchId: text('import_batch_id'),
+		/** Set when this is a fill-up's cost; deleted with the fill-up. */
+		fuelEntryId: text('fuel_entry_id').references(() => fuelEntries.id, { onDelete: 'cascade' }),
+		/** Set when a recurring rule created this entry. Deleting the rule keeps past entries. */
+		expenseRuleId: text('expense_rule_id').references(() => expenseRules.id, {
+			onDelete: 'set null'
+		})
 	},
 	(t) => [
 		index('expenses_asset_date_idx').on(t.assetId, t.date),
 		unique('expenses_service_record_unique').on(t.serviceRecordId),
+		unique('expenses_fuel_entry_unique').on(t.fuelEntryId),
 		check('expenses_amount_not_negative', sql`${t.amountCents} >= 0`)
 	]
 );
@@ -396,9 +407,9 @@ export const notificationChannels = sqliteTable(
 		userId: text('user_id')
 			.notNull()
 			.references(() => users.id, { onDelete: 'cascade' }),
-		type: text('type', { enum: ['discord'] }).notNull(),
+		type: text('type', { enum: ['discord', 'webhook'] }).notNull(),
 		name: text('name').notNull(),
-		/** JSON. For Discord: {"url": "..."}. A secret: never logged, left out of exports by default. */
+		/** JSON: {"url": "..."} for both Discord and generic webhooks. A secret: never logged, left out of exports by default. */
 		config: text('config').notNull(),
 		/** Owned assets with no route of their own use this channel. */
 		isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false)
@@ -476,8 +487,125 @@ export const spreadsheetImports = sqliteTable('spreadsheet_imports', {
 		.notNull()
 		.references(() => users.id, { onDelete: 'cascade' }),
 	fileName: text('file_name').notNull(),
-	kind: text('kind', { enum: ['service', 'expense', 'reading'] }).notNull(),
+	kind: text('kind', { enum: ['service', 'expense', 'reading', 'fuel'] }).notNull(),
 	rowCount: integer('row_count').notNull(),
 	/** Set when undone; the row stays as a record of what happened. */
 	undoneAt: text('undone_at')
 });
+
+// ---------------------------------------------------------------- Fuel
+
+export const VOLUME_UNITS = ['gal_us', 'gal_uk', 'l'] as const;
+
+/**
+ * One fill-up or charge. Saving one also adds a meter reading and a fuel expense, both linked
+ * back here, so the odometer and the cost are each stored once.
+ */
+export const fuelEntries = sqliteTable(
+	'fuel_entries',
+	{
+		...standardColumns(),
+		assetId: text('asset_id')
+			.notNull()
+			.references(() => assets.id, { onDelete: 'cascade' }),
+		/** The meter the odometer value belongs to (normally the primary one). */
+		meterId: text('meter_id')
+			.notNull()
+			.references(() => meters.id, { onDelete: 'cascade' }),
+		/** Plain calendar date, "YYYY-MM-DD". */
+		date: text('date').notNull(),
+		odometer: real('odometer').notNull(),
+		volume: real('volume').notNull(),
+		/** Kept with each entry, so changing your preference never changes old fill-ups. */
+		volumeUnit: text('volume_unit', { enum: VOLUME_UNITS }).notNull(),
+		/** A partial fill cannot give an economy figure on its own; it adds to the next full one. */
+		fullTank: integer('full_tank', { mode: 'boolean' }).notNull().default(true),
+		/** Set when the previous fill-up was not logged, so no economy is worked out across the gap. */
+		missedPrevious: integer('missed_previous', { mode: 'boolean' }).notNull().default(false),
+		vendor: text('vendor').notNull().default(''),
+		note: text('note').notNull().default(''),
+		importBatchId: text('import_batch_id')
+	},
+	(t) => [
+		index('fuel_entries_asset_date_idx').on(t.assetId, t.date),
+		check('fuel_entries_volume_positive', sql`${t.volume} > 0`)
+	]
+);
+
+// ---------------------------------------------------------------- Recurring expenses
+
+export const RULE_FREQUENCIES = ['weekly', 'monthly', 'quarterly', 'yearly'] as const;
+
+/**
+ * A repeating expense such as monthly insurance. The daily job creates an ordinary expense
+ * for each due date up to today. `generatedThrough` remembers the last date created, so an
+ * entry the user deletes is not created again.
+ */
+export const expenseRules = sqliteTable(
+	'expense_rules',
+	{
+		...standardColumns(),
+		assetId: text('asset_id')
+			.notNull()
+			.references(() => assets.id, { onDelete: 'cascade' }),
+		category: text('category').notNull(),
+		amountCents: integer('amount_cents').notNull(),
+		currency: text('currency').notNull(),
+		vendor: text('vendor').notNull().default(''),
+		note: text('note').notNull().default(''),
+		frequency: text('frequency', { enum: RULE_FREQUENCIES }).notNull(),
+		/** First due date, "YYYY-MM-DD". Later dates keep its day of the month. */
+		startDate: text('start_date').notNull(),
+		/** Optional last date; nothing is created after it. */
+		endDate: text('end_date'),
+		generatedThrough: text('generated_through'),
+		active: integer('active', { mode: 'boolean' }).notNull().default(true)
+	},
+	(t) => [
+		index('expense_rules_asset_idx').on(t.assetId),
+		check('expense_rules_amount_not_negative', sql`${t.amountCents} >= 0`)
+	]
+);
+
+// ---------------------------------------------------------------- Saved templates
+
+/**
+ * A user's own starter schedule, saved from one of their assets. `items` is JSON in the same
+ * shape as the built-in templates (src/lib/templates/maintenance.ts).
+ */
+export const scheduleTemplates = sqliteTable(
+	'schedule_templates',
+	{
+		...standardColumns(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		/** The asset type it was saved from; offered first for assets of that type. */
+		assetType: text('asset_type', { enum: ASSET_TYPES }).notNull(),
+		items: text('items').notNull()
+	},
+	(t) => [index('schedule_templates_user_idx').on(t.userId)]
+);
+
+// ---------------------------------------------------------------- API
+
+/**
+ * Personal access tokens for the REST API (/api/v1). Only a hash is stored; the token itself
+ * is shown once when created. A token acts as its user, with that user's permissions.
+ */
+export const apiTokens = sqliteTable(
+	'api_tokens',
+	{
+		...standardColumns(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		tokenHash: text('token_hash').notNull().unique(),
+		/** The first few characters, so the user can tell tokens apart. Not enough to use one. */
+		prefix: text('prefix').notNull(),
+		lastUsedAt: text('last_used_at')
+	},
+	(t) => [index('api_tokens_user_idx').on(t.userId)]
+);

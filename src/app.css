@@ -143,6 +143,8 @@ a:focus-visible {
 .field-error {
 	color: var(--status-overdue);
 	font-size: 0.85rem;
+	/* Messages can quote a long URL; wrap it rather than widen the page. */
+	overflow-wrap: anywhere;
 }
 .form-message {
 	color: var(--status-overdue);
@@ -246,4 +248,21 @@ a.link-button {
 .status-done {
 	color: var(--text-muted);
 	font-weight: 600;
+}
+
+/* A checkbox with its label beside it, at a comfortable tap size. Also inside .form, whose
+   labels otherwise stack their text above the input. */
+.check,
+.form .check {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	color: var(--text);
+	font-size: 1rem;
+	min-height: var(--tap);
+}
+.check input {
+	width: 1.2rem;
+	height: 1.2rem;
+	flex-shrink: 0;
 }

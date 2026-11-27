@@ -8,6 +8,7 @@ import { requireAsset } from '#lib/server/access.ts';
 import {
 	assetDetailsSchema,
 	deleteAssetCompletely,
+	setAssetFeatures,
 	setAssetStatus,
 	setHero,
 	setHeroFocus,
@@ -155,6 +156,14 @@ export const actions: Actions = {
 		if (!parsed.ok) return parsed.failure;
 		setAssetStatus(getDb(), params.id, parsed.data.status);
 		return { done: parsed.data.status === 'active' ? 'Back in the garage.' : 'Status updated.' };
+	},
+
+	features: async ({ request, params, locals }) => {
+		ownerAsset(locals, params.id);
+		const parsed = parseForm(z.object({ fuelEnabled: field.checkbox() }), await request.formData());
+		if (!parsed.ok) return parsed.failure;
+		setAssetFeatures(getDb(), params.id, parsed.data);
+		return { done: parsed.data.fuelEnabled ? 'Fuel log switched on.' : 'Fuel log switched off.' };
 	},
 
 	share: async ({ request, params, locals }) => {

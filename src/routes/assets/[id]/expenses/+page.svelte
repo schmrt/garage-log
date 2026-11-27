@@ -6,6 +6,7 @@
 	import { formatDate, formatMoney } from '#lib/format.ts';
 	import { SERVICE_TYPES, SERVICE_TYPE_LABELS } from '#lib/schedule-types.ts';
 	import { tagList } from '#lib/tags.ts';
+	import { FREQUENCY_LABELS } from '#lib/recurring-labels.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -81,6 +82,8 @@
 					{formatDate(e.date, datePref, data.locale)}
 					{#if e.type}· {SERVICE_TYPE_LABELS[e.type]}{/if}
 					{#if e.serviceRecordId}· from service{/if}
+					{#if e.fuelEntryId}· fill-up{/if}
+					{#if e.expenseRuleId}· recurring{/if}
 					{#each tagList(e.tags) as tag (tag)}· #{tag}{/each}
 				</div>
 			</div>
@@ -91,6 +94,44 @@
 			{filtered ? 'Nothing matches these filters.' : 'No expenses yet.'}
 		</div>
 	{/each}
+</section>
+
+<h2 class="panel-heading">Recurring</h2>
+<section class="panel">
+	{#each data.rules as r (r.id)}
+		<a
+			class="panel-row row-link"
+			href={resolve('/assets/[id]/expenses/recurring/[ruleId]', {
+				id: data.asset.id,
+				ruleId: r.id
+			})}
+		>
+			<div class="main">
+				<div>{r.category}{r.vendor ? ` · ${r.vendor}` : ''}</div>
+				<div class="hint">
+					{FREQUENCY_LABELS[r.frequency]} ·
+					{#if !r.active}paused{:else if r.next}next {formatDate(
+							r.next,
+							datePref,
+							data.locale
+						)}{:else}ended{/if}
+				</div>
+			</div>
+			<span class="amount">{formatMoney(r.amountCents, r.currency, data.locale)}</span>
+		</a>
+	{:else}
+		<div class="panel-row muted">
+			No recurring costs. Add insurance or a loan payment once and it is entered for you.
+		</div>
+	{/each}
+	{#if canEdit}
+		<a
+			class="panel-row"
+			href={resolve('/assets/[id]/expenses/recurring/new', { id: data.asset.id })}
+		>
+			Add a recurring cost
+		</a>
+	{/if}
 </section>
 
 <p class="links">

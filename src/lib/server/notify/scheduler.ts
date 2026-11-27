@@ -1,11 +1,12 @@
-// Runs the reminder check inside the server: once a day at NOTIFY_TIME (server time zone),
-// and for one asset right after its mileage or a service is saved. No separate worker needed.
+// The in-process clock: reminders once a day at NOTIFY_TIME (and for one asset after a save),
+// recurring costs as they come due, and the optional nightly backup. No separate worker needed.
 
 import { getConfig } from '../config.ts';
 import { todayIn } from '../dates.ts';
 import { getDb } from '../db/index.ts';
 import { getSetting, setSetting } from '../settings.ts';
 import { writeNightlyBackup } from '../backup.ts';
+import { generateDueExpenses } from '../recurring.ts';
 import { runNotificationCheck } from './check.ts';
 
 const LAST_RUN_KEY = 'notify_last_daily_run';
@@ -39,6 +40,16 @@ export function dailyRunDue(
 	return lastRun !== today && nowLocal >= notifyTime;
 }
 
+/** Enters recurring costs that came due. Cheap when there is nothing to do, so it runs every tick. */
+function recurringTick(db: ReturnType<typeof getDb>, today: string): void {
+	try {
+		const created = generateDueExpenses(db, today);
+		if (created > 0) console.log(`Recurring costs: ${created} entered.`);
+	} catch (e) {
+		console.error('Recurring costs failed:', e instanceof Error ? e.message : e);
+	}
+}
+
 async function tick(): Promise<void> {
 	if (running) return;
 	await backupTick();
@@ -46,6 +57,7 @@ async function tick(): Promise<void> {
 	const db = getDb();
 	const now = new Date();
 	const today = todayIn(config.timeZone, now);
+	recurringTick(db, today);
 	if (
 		!dailyRunDue(
 			getSetting(db, LAST_RUN_KEY),

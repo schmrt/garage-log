@@ -11,11 +11,14 @@ import {
 	assets,
 	attachments,
 	expenseCategories,
+	expenseRules,
 	expenses,
+	fuelEntries,
 	meterReadings,
 	meters,
 	scheduleEvents,
 	scheduleItems,
+	scheduleTemplates,
 	serviceLineItems,
 	serviceRecords
 } from '../db/schema.ts';
@@ -81,6 +84,8 @@ export function collectData(db: Db, scope: ExportScope): ExportData {
 					.where(inArray(serviceLineItems.serviceRecordId, recordIds))
 					.all()
 			: [],
+		fuelEntries: db.select().from(fuelEntries).where(inArray(fuelEntries.assetId, ids)).all(),
+		expenseRules: db.select().from(expenseRules).where(inArray(expenseRules.assetId, ids)).all(),
 		expenses: db.select().from(expenses).where(inArray(expenses.assetId, ids)).all(),
 		attachments: db.select().from(attachments).where(inArray(attachments.assetId, ids)).all(),
 		expenseCategories:
@@ -90,7 +95,18 @@ export function collectData(db: Db, scope: ExportScope): ExportData {
 						.select()
 						.from(expenseCategories)
 						.where(eq(expenseCategories.userId, scope.userId))
-						.all()
+						.all(),
+		// Saved templates belong to a person, so a one-vehicle export leaves them out.
+		scheduleTemplates:
+			scope.type === 'instance'
+				? db.select().from(scheduleTemplates).all()
+				: scope.type === 'user'
+					? db
+							.select()
+							.from(scheduleTemplates)
+							.where(eq(scheduleTemplates.userId, scope.userId))
+							.all()
+					: []
 	};
 
 	if (scope.type === 'instance') {

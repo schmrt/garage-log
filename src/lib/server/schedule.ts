@@ -13,7 +13,12 @@ import {
 	type Snooze
 } from '../due.ts';
 import { SCHEDULE_CATEGORIES, TIME_UNITS } from '../schedule-types.ts';
-import { milesToTidyKm, STARTER_TEMPLATES } from '../templates/maintenance.ts';
+import {
+	kmToTidyMiles,
+	milesToTidyKm,
+	STARTER_TEMPLATES,
+	type TemplateItem
+} from '../templates/maintenance.ts';
 import type { Db } from './db/index.ts';
 import {
 	meterReadings,
@@ -387,28 +392,38 @@ export type StarterRow = {
 	timeMonths: number | null;
 	/** True when the item is measured in hours but the asset has no hours meter yet. */
 	needsHoursMeter: boolean;
+	partsSpec: string;
+	notes: string;
 };
 
 /** The starter items for an asset, converted to its meters' units, for the user to review. */
-export function starterOffer(type: AssetType, assetMeters: Meter[]): StarterRow[] {
-	const template = STARTER_TEMPLATES[type] ?? [];
+export function starterOffer(
+	type: AssetType,
+	assetMeters: Meter[],
+	template: TemplateItem[] = STARTER_TEMPLATES[type] ?? []
+): StarterRow[] {
 	const distanceMeter = assetMeters.find((m) => m.unit !== 'h');
 	const hoursMeter = assetMeters.find((m) => m.unit === 'h');
 	const rows: StarterRow[] = [];
 	for (const t of template) {
-		if (t.miles && !distanceMeter && !t.months) continue; // nothing to measure it on
-		const byMiles = t.miles && distanceMeter;
+		const hasDistance = Boolean(t.miles || t.km);
+		if (hasDistance && !distanceMeter && !t.months) continue; // nothing to measure it on
+		const byDistance = hasDistance && distanceMeter;
+		// Use the template's own figure when it is in the meter's unit; otherwise a tidy conversion.
+		const distance = !byDistance
+			? null
+			: distanceMeter.unit === 'km'
+				? (t.km ?? milesToTidyKm(t.miles!))
+				: (t.miles ?? kmToTidyMiles(t.km!));
 		rows.push({
 			name: t.name,
 			category: t.category,
-			meterInterval: byMiles
-				? distanceMeter.unit === 'km'
-					? milesToTidyKm(t.miles!)
-					: t.miles!
-				: (t.hours ?? null),
-			meterUnit: byMiles ? distanceMeter.unit : t.hours ? 'h' : null,
+			meterInterval: byDistance ? distance : (t.hours ?? null),
+			meterUnit: byDistance ? distanceMeter.unit : t.hours ? 'h' : null,
 			timeMonths: t.months ?? null,
-			needsHoursMeter: Boolean(t.hours) && !hoursMeter
+			needsHoursMeter: Boolean(t.hours) && !hoursMeter,
+			partsSpec: t.partsSpec ?? '',
+			notes: t.notes ?? ''
 		});
 	}
 	return rows;
@@ -429,6 +444,8 @@ export function applyStarter(
 		meterInterval: number | null;
 		meterUnit: MeterUnit | null;
 		timeMonths: number | null;
+		partsSpec?: string;
+		notes?: string;
 	}[],
 	options: { hoursMeterStart: number },
 	today: string
@@ -460,7 +477,9 @@ export function applyStarter(
 					timeInterval: row.timeMonths,
 					timeUnit: 'months',
 					baselineDate: today,
-					baselineMeter: meter?.currentValue ?? null
+					baselineMeter: meter?.currentValue ?? null,
+					partsSpec: row.partsSpec ?? '',
+					notes: row.notes ?? ''
 				})
 				.returning()
 				.get();

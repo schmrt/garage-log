@@ -7,7 +7,14 @@ import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createAsset, listGarage, setHero } from '../assets.ts';
 import { addAttachments } from '../attachments.ts';
-import { assetShares, assets, attachments, expenses } from '../db/schema.ts';
+import {
+	assetShares,
+	assets,
+	attachments,
+	expenseRules,
+	expenses,
+	fuelEntries
+} from '../db/schema.ts';
 import { createExpense, expenseSchema } from '../expenses.ts';
 import { processHeroImage, saveHeroFiles } from '../images.ts';
 import { addReading, listMeters } from '../meters.ts';
@@ -15,6 +22,9 @@ import { addChannel, saveRoute } from '../notify/settings.ts';
 import { createScheduleItem, scheduleItemSchema, skipScheduleItem } from '../schedule.ts';
 import { search } from '../search.ts';
 import { createServiceRecord } from '../service.ts';
+import { createFuelEntry, fuelSchema } from '../fuel.ts';
+import { createRule, ruleSchema } from '../recurring.ts';
+import { saveTemplate } from '../templates.ts';
 import { insertUser, makeTestDb, type TestDb } from '../test-helpers.ts';
 import { writeExportZip } from './export.ts';
 import { applyImport, ImportError, planImport, readExport, streamZip } from './import.ts';
@@ -100,6 +110,43 @@ async function populate(t: TestDb) {
 		{ name: 'receipt.png', bytes: png }
 	]);
 	setHero(t.db, car.id, saveHeroFiles(t.dir, car.id, await processHeroImage(png)));
+	// Phase 6: a fill-up (with its reading and expense), a recurring rule, a saved template.
+	createFuelEntry(
+		t.db,
+		car.id,
+		'USD',
+		fuelSchema.parse({
+			date: '2026-03-05',
+			meterId: meter.id,
+			odometer: '12300',
+			volume: '11.2',
+			volumeUnit: 'gal_us',
+			totalCents: '41.50',
+			fullTank: 'on',
+			vendor: 'Shell',
+			note: ''
+		})
+	);
+	createRule(
+		t.db,
+		car.id,
+		owner.id,
+		'USD',
+		ruleSchema.parse({
+			category: 'Insurance',
+			amountCents: '92',
+			vendor: 'Acme',
+			note: '',
+			frequency: 'monthly',
+			startDate: '2026-01-15'
+		}),
+		'2026-03-20'
+	);
+	saveTemplate(t.db, owner.id, {
+		name: 'My car',
+		assetType: 'car',
+		items: [{ name: 'Oil', category: 'engine', miles: 5000, months: 6 }]
+	});
 	t.db.insert(assetShares).values({ assetId: car.id, userId: friend.id, role: 'viewer' }).run();
 	const channel = addChannel(t.db, owner.id, { name: 'Garage', url: HOOK });
 	saveRoute(t.db, owner.id, car.id, {
@@ -253,13 +300,21 @@ describe('import', () => {
 				fs.existsSync(path.join(a.dir, 'uploads', 'assets', copy.id, 'files', `${f.id}.${ext}`))
 			).toBe(true);
 		}
-		expect(
-			a.db
-				.select()
-				.from(expenses)
-				.all()
-				.filter((e) => e.assetId === copy.id)
-		).toHaveLength(2);
+		// Every expense was copied: the two entered by hand, the fill-up's and the recurring ones.
+		const allExpenses = a.db.select().from(expenses).all();
+		const copied = allExpenses.filter((e) => e.assetId === copy.id);
+		expect(copied).toHaveLength(allExpenses.filter((e) => e.assetId === car.id).length);
+		expect(copied.length).toBeGreaterThan(2);
+		// Links inside the copy point at the copy's own fill-up and rule, not the originals.
+		const fills = a.db.select().from(fuelEntries).all();
+		const copyFill = fills.find((f) => f.assetId === copy.id)!;
+		expect(copied.filter((e) => e.fuelEntryId === copyFill.id)).toHaveLength(1);
+		const copyRule = a.db
+			.select()
+			.from(expenseRules)
+			.all()
+			.find((r) => r.assetId === copy.id)!;
+		expect(copied.filter((e) => e.expenseRuleId === copyRule.id).length).toBeGreaterThan(0);
 	});
 
 	it('refuses to merge over an asset someone else owns here', async () => {

@@ -28,13 +28,25 @@ const REFERENCES: Partial<Record<TableKey, Record<string, TableKey>>> = {
 	assets: { ownerId: 'users' },
 	meters: { assetId: 'assets' },
 	serviceRecords: { assetId: 'assets' },
-	meterReadings: { meterId: 'meters', serviceRecordId: 'serviceRecords' },
+	fuelEntries: { assetId: 'assets', meterId: 'meters' },
+	meterReadings: {
+		meterId: 'meters',
+		serviceRecordId: 'serviceRecords',
+		fuelEntryId: 'fuelEntries'
+	},
 	scheduleItems: { assetId: 'assets', meterId: 'meters' },
 	scheduleEvents: { scheduleItemId: 'scheduleItems' },
 	serviceLineItems: { serviceRecordId: 'serviceRecords', scheduleItemId: 'scheduleItems' },
-	expenses: { assetId: 'assets', serviceRecordId: 'serviceRecords' },
+	expenseRules: { assetId: 'assets' },
+	expenses: {
+		assetId: 'assets',
+		serviceRecordId: 'serviceRecords',
+		fuelEntryId: 'fuelEntries',
+		expenseRuleId: 'expenseRules'
+	},
 	attachments: { assetId: 'assets', serviceRecordId: 'serviceRecords', expenseId: 'expenses' },
 	expenseCategories: { userId: 'users' },
+	scheduleTemplates: { userId: 'users' },
 	assetShares: { assetId: 'assets', userId: 'users' },
 	garagePositions: { userId: 'users', assetId: 'assets' },
 	notificationChannels: { userId: 'users' },

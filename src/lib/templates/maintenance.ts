@@ -12,10 +12,15 @@ export type TemplateItem = {
 	category: ScheduleCategory;
 	/** Every N miles (converted for km meters). */
 	miles?: number;
+	/** Every N kilometres; used by templates saved from a km asset (converted for mile meters). */
+	km?: number;
 	/** Every N hours, measured on an hours meter (engine or ride hours). */
 	hours?: number;
 	/** Every N months. */
 	months?: number;
+	/** Saved templates also carry the item's parts spec and notes. */
+	partsSpec?: string;
+	notes?: string;
 };
 
 const carAndTruck: TemplateItem[] = [
@@ -73,4 +78,11 @@ export function milesToTidyKm(miles: number): number {
 	const km = miles * KM_PER_MILE;
 	const step = km >= 10_000 ? 1000 : km >= 1000 ? 500 : 10;
 	return Math.round(km / step) * step;
+}
+
+/** The reverse, for templates saved in kilometres used on a miles meter: 8,000 km → 5,000 mi. */
+export function kmToTidyMiles(km: number): number {
+	const miles = km / KM_PER_MILE;
+	const step = miles >= 10_000 ? 1000 : miles >= 1000 ? 500 : 10;
+	return Math.max(step, Math.round(miles / step) * step);
 }

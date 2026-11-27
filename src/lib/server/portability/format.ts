@@ -9,7 +9,9 @@ import {
 	assets,
 	attachments,
 	expenseCategories,
+	expenseRules,
 	expenses,
+	fuelEntries,
 	garagePositions,
 	meterReadings,
 	meters,
@@ -17,31 +19,35 @@ import {
 	notificationRoutes,
 	scheduleEvents,
 	scheduleItems,
+	scheduleTemplates,
 	serviceLineItems,
 	serviceRecords,
 	users
 } from '../db/schema.ts';
 
 export const FORMAT_NAME = 'garage-log-export';
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 
 /**
  * Every table an export can hold, parents before children so imports can insert in this
  * order. `instanceOnly` tables travel only in a whole-instance export (and are restored only
- * by a whole-instance restore). Sessions, invites and the reminder log never travel.
+ * by a whole-instance restore). Sessions, invites, API tokens and the reminder log never travel.
  */
 export const TABLES = [
 	{ key: 'users', table: users, instanceOnly: true },
 	{ key: 'assets', table: assets, instanceOnly: false },
 	{ key: 'meters', table: meters, instanceOnly: false },
 	{ key: 'serviceRecords', table: serviceRecords, instanceOnly: false },
+	{ key: 'fuelEntries', table: fuelEntries, instanceOnly: false },
 	{ key: 'meterReadings', table: meterReadings, instanceOnly: false },
 	{ key: 'scheduleItems', table: scheduleItems, instanceOnly: false },
 	{ key: 'scheduleEvents', table: scheduleEvents, instanceOnly: false },
 	{ key: 'serviceLineItems', table: serviceLineItems, instanceOnly: false },
+	{ key: 'expenseRules', table: expenseRules, instanceOnly: false },
 	{ key: 'expenses', table: expenses, instanceOnly: false },
 	{ key: 'attachments', table: attachments, instanceOnly: false },
 	{ key: 'expenseCategories', table: expenseCategories, instanceOnly: false },
+	{ key: 'scheduleTemplates', table: scheduleTemplates, instanceOnly: false },
 	{ key: 'assetShares', table: assetShares, instanceOnly: true },
 	{ key: 'garagePositions', table: garagePositions, instanceOnly: true },
 	{ key: 'notificationChannels', table: notificationChannels, instanceOnly: true },
@@ -79,6 +85,7 @@ export function upgradeData(data: ExportData, fromVersion: number): ExportData {
 			`This file is from a newer version of the app (format ${fromVersion}). Upgrade first.`
 		);
 	}
-	// Version 1 is the first; nothing to upgrade yet.
+	// Version 2 added fuelEntries, expenseRules and scheduleTemplates. A version 1 file simply
+	// has none of them, which the importer already treats as empty lists.
 	return data;
 }

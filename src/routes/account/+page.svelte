@@ -122,7 +122,13 @@
 		Export and import <span aria-hidden="true">›</span>
 	</a>
 	<a class="panel-row nav-row" href={resolve('/account/notifications')}>
-		Notifications (Discord) <span aria-hidden="true">›</span>
+		Notifications <span aria-hidden="true">›</span>
+	</a>
+	<a class="panel-row nav-row" href={resolve('/account/templates')}>
+		My templates <span aria-hidden="true">›</span>
+	</a>
+	<a class="panel-row nav-row" href={resolve('/account/api')}>
+		API tokens <span aria-hidden="true">›</span>
 	</a>
 </section>
 

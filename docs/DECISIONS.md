@@ -125,7 +125,7 @@ Newest at the bottom of each section.
 - **Spreadsheet import keeps a batch ID** on every service record, expense and reading it creates (`import_batch_id`), so an import can be undone as a whole. It reads cell values only: formulas give their saved results. `.xlsm` files, and any workbook containing `vbaProject.bin`, are refused.
 - **Spreadsheet date order:** a/b/yyyy dates are read day-first or month-first when any value in the column settles it (a number above 12). Otherwise the user is asked. ISO dates, month names and real Excel date cells never need asking.
 - **Duplicate detection on re-import:** service = vehicle + date + work + cost; expense = vehicle + date + amount + vendor/note/category; reading = vehicle + date + value. Rows repeated within the same file count too.
-- **Fill-ups from spreadsheets wait for the fuel log (Phase 6).** There is no fuel table yet to import into.
+- **Fill-ups from spreadsheets wait for the fuel log (Phase 6).** There is no fuel table yet to import into. (Done in Phase 6a.)
 - **Column mappings are remembered per user and kind**, keyed by the header text, in `app_settings`.
 
 ### New dependencies
@@ -133,3 +133,18 @@ Newest at the bottom of each section.
 - **fflate**: zip reading and writing, streaming, no dependencies. Used for exports, imports and backups.
 - **drizzle-zod**: generates import validation from the Drizzle schema (supports zod 4).
 - **read-excel-file**: reads `.xlsx` cell values in Node. Small and focused on reading; there is no writer, which isn't needed. CSV is read by a small parser in `values.ts`.
+
+## Phase 6a: fuel, recurring costs, templates, manifest, API, webhook
+
+- **Phase 6 is built in two halves** for a shorter feedback loop: 6a (fuel log, recurring costs, saved templates, home-screen manifest, REST API, generic webhook) meets the phase's "done when"; 6b (projects board, specs sheet, components, inspection checklists) follows.
+- **A fill-up's price is stored only on its linked fuel expense**, and its odometer only on its linked reading (both carry `fuel_entry_id`, ON DELETE CASCADE). Editing the fill-up updates both; deleting the expense keeps the fill-up without a price. This keeps "a cost is stored once".
+- **Fuel economy** is measured from one full tank to the next, adding partial fills in between; "I missed the previous fill-up" breaks the chain. Each fill-up keeps its own volume unit; economy is converted for display only (mpg, UK mpg or L/100 km from the user's volume preference). Fill-ups need a distance meter, never an hours meter.
+- **The fuel log is off for new assets** and switched on per asset in Settings. Importing fill-ups from a spreadsheet switches it on for that asset; amounts are read in the importer's volume unit.
+- **Recurring costs generate ordinary expenses**, tagged with `expense_rule_id`. `generated_through` records the last day processed, so a deleted entry is not created again and running twice does nothing. Monthly dates keep the start day, moved back in shorter months. A first date in the past backfills (capped at 400 entries). Archived or sold assets are skipped. The check runs on the scheduler's minute tick, since it is a no-op once a rule is up to date. Deleting a rule keeps its past entries.
+- **Saved templates store items as JSON** in the same shape as the built-in ones, plus `km`, parts spec and notes. One-off and paused items are left out; day intervals are rounded to months (templates use months). Distances convert between miles and km with the same tidy rounding as built-in templates. Saving one needs editor access to the asset it is taken from.
+- **The web app manifest is a route**, so its name comes from `APP_NAME`; it is readable without login because browsers fetch it without cookies. Icons are PNGs rendered once from the favicon SVG with sharp and kept in `static/icons/`.
+- **API authentication is a Bearer token only**; `/api/*` ignores the session cookie, which rules out cross-site request forgery. Tokens are `glt_` plus 32 random bytes, stored as SHA-256 like sessions, shown once, and revocable. "Last used" is written at most once a minute. Disabled users' tokens stop working. `/api/v1/openapi.json` is public (it holds no data).
+- **API logic lives in `src/lib/server/api/v1.ts`** and uses the same access helper as the pages (404 for no access, 403 for viewers writing). Errors are JSON `{"message": …}`. The OpenAPI request bodies are generated from the same zod schemas with `z.toJSONSchema`, so they cannot drift.
+- **The generic webhook accepts any http(s) address**, including LAN hosts, since Home Assistant and Node-RED are the point. URLs with a user name or password are refused, redirects are not followed, and the URL is a secret (masked to host and last four characters, left out of exports unless "with secrets"). 4xx answers other than 408/429 are permanent failures.
+- **Export format version 2** adds `fuelEntries`, `expenseRules` and `scheduleTemplates`. Version 1 files import unchanged (missing tables are empty). API tokens never travel, like sessions.
+- **No new dependencies.** JSON Schema output uses zod's built-in `z.toJSONSchema`.

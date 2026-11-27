@@ -9,7 +9,9 @@ import { listGarage } from '../assets.ts';
 import { removeFilesFor } from '../attachments.ts';
 import type { Db } from '../db/index.ts';
 import {
+	assets,
 	expenses,
+	fuelEntries,
 	meterReadings,
 	scheduleItems,
 	serviceRecords,
@@ -18,6 +20,8 @@ import {
 import { UserError } from '../errors.ts';
 import { createExpense, expenseSchema, listExpenses } from '../expenses.ts';
 import { addReading, listMeters } from '../meters.ts';
+import { createFuelEntry, deleteFuelEntry } from '../fuel.ts';
+import type { VolumeUnit } from '../../fuel.ts';
 import { rebuildSearchIndex } from '../search.ts';
 import { createServiceRecord, deleteServiceRecord, listServiceRecords } from '../service.ts';
 import { getSetting, setSetting } from '../settings.ts';
@@ -34,7 +38,7 @@ import {
 	type DateOrder
 } from './values.ts';
 
-export type Kind = 'service' | 'expense' | 'reading';
+export type Kind = 'service' | 'expense' | 'reading' | 'fuel';
 
 /** The fields each kind of import can fill, with the header words that suggest them. */
 export const FIELDS: Record<
@@ -91,8 +95,33 @@ export const FIELDS: Record<
 			required: true,
 			words: ['odometer', 'mileage', 'miles', 'km', 'odo', 'reading', 'hours', 'meter']
 		}
+	],
+	fuel: [
+		{ key: 'date', label: 'Date', required: true, words: ['date', 'day', 'when'] },
+		{ key: 'vehicle', label: 'Vehicle', words: ['vehicle', 'car', 'bike', 'asset', 'truck'] },
+		{
+			key: 'reading',
+			label: 'Odometer',
+			required: true,
+			words: ['odometer', 'mileage', 'miles', 'km', 'odo', 'reading']
+		},
+		{
+			key: 'volume',
+			label: 'Fuel amount',
+			required: true,
+			words: ['gallons', 'gal', 'litres', 'liters', 'volume', 'fuel', 'quantity', 'qty']
+		},
+		{ key: 'cost', label: 'Total price', words: ['cost', 'price', 'total', 'paid', 'amount'] },
+		{ key: 'full', label: 'Full tank (yes/no)', words: ['full', 'full tank', 'filled', 'fill'] },
+		{ key: 'shop', label: 'Station', words: ['station', 'vendor', 'where', 'shop', 'brand'] },
+		{ key: 'notes', label: 'Note', words: ['note', 'notes', 'memo', 'comment'] }
 	]
 };
+
+/** "no", "n", "false", "0" or "partial" mean a partial fill; anything else (or blank) is full. */
+function isFullTank(cell: Cell): boolean {
+	return !/^(no|n|false|0|partial|part)$/i.test(cellText(cell));
+}
 
 export type Sheet = { name: string; rows: Cell[][] };
 
@@ -212,6 +241,9 @@ export type CheckedRow = {
 		notes: string;
 		category: string;
 		scheduleItemId: string | null;
+		volume: number | null;
+		fullTank: boolean;
+		meterId: string | null;
 	};
 };
 
@@ -264,6 +296,9 @@ export function checkRows(db: Db, userId: string, sheet: Sheet, s: Settings): Pr
 				keys.add(
 					`${assetId}|${e.date}|${e.amountCents}|${(e.vendor || e.note || e.category).toLowerCase()}`
 				);
+		} else if (s.kind === 'fuel') {
+			for (const f of db.select().from(fuelEntries).where(eq(fuelEntries.assetId, assetId)).all())
+				keys.add(`${assetId}|${f.date}|${f.odometer}|${f.volume}`);
 		} else {
 			const meter = listMeters(db, assetId)[0];
 			if (meter) {
@@ -333,6 +368,23 @@ export function checkRows(db: Db, userId: string, sheet: Sheet, s: Settings): Pr
 		if (s.kind === 'service' && !description) return invalid('Work done is empty');
 		if (s.kind === 'expense' && amountCents == null) return invalid('Amount is empty');
 		if (s.kind === 'reading' && reading == null) return invalid('Mileage is empty');
+		if (s.kind === 'fuel' && reading == null) return invalid('Odometer is empty');
+
+		let volume: number | null = null;
+		let meterId: string | null = null;
+		if (s.kind === 'fuel') {
+			const volumeCell = col(cells, 'volume');
+			volume = parseNumber(volumeCell);
+			if (volume == null || volume <= 0)
+				return invalid(
+					cellText(volumeCell)
+						? `"${cellText(volumeCell)}" is not a fuel amount`
+						: 'Fuel amount is empty'
+				);
+			// Fill-ups go on the distance meter, never an hours meter.
+			meterId = listMeters(db, assetId).find((m) => m.unit !== 'h')?.id ?? null;
+			if (!meterId) return invalid('This vehicle has no mileage meter');
+		}
 
 		const vendor = cellText(col(cells, s.kind === 'expense' ? 'vendor' : 'shop')).slice(0, 100);
 		const note = cellText(col(cells, s.kind === 'expense' ? 'note' : 'notes')).slice(0, 1000);
@@ -357,7 +409,9 @@ export function checkRows(db: Db, userId: string, sheet: Sheet, s: Settings): Pr
 				? `${assetId}|${date.ok}|${description.toLowerCase()}|${amountCents}`
 				: s.kind === 'expense'
 					? `${assetId}|${date.ok}|${amountCents}|${(vendor || note || category).toLowerCase()}`
-					: `${assetId}|${date.ok}|${reading}`;
+					: s.kind === 'fuel'
+						? `${assetId}|${date.ok}|${reading}|${volume}`
+						: `${assetId}|${date.ok}|${reading}`;
 		if (!existingCache.has(assetId)) existingCache.set(assetId, existingKeys(assetId));
 		const duplicate = existingCache.get(assetId)!.has(key) || seen.has(key);
 		seen.add(key);
@@ -377,7 +431,10 @@ export function checkRows(db: Db, userId: string, sheet: Sheet, s: Settings): Pr
 				type,
 				notes: note,
 				category,
-				scheduleItemId
+				scheduleItemId,
+				volume,
+				fullTank: isFullTank(col(cells, 'full')),
+				meterId
 			}
 		});
 	});
@@ -394,7 +451,8 @@ export function importRows(
 	currency: string,
 	fileName: string,
 	kind: Kind,
-	preview: Preview
+	preview: Preview,
+	volumeUnit: VolumeUnit = 'gal_us'
 ): { batchId: string; count: number } {
 	const ready = preview.rows.filter((r) => r.status === 'ready' && r.value);
 	if (ready.length === 0) throw new UserError('No rows are ready to import.');
@@ -454,6 +512,27 @@ export function importRows(
 					})
 				);
 				tx.update(expenses).set({ importBatchId: batch.id }).where(eq(expenses.id, e.id)).run();
+			} else if (kind === 'fuel') {
+				createFuelEntry(
+					tx,
+					v!.assetId,
+					currency,
+					{
+						date: v!.date,
+						meterId: v!.meterId!,
+						odometer: v!.reading!,
+						volume: v!.volume!,
+						volumeUnit,
+						totalCents: v!.amountCents ?? undefined,
+						fullTank: v!.fullTank,
+						missedPrevious: false,
+						vendor: v!.shop,
+						note: v!.notes
+					},
+					batch.id
+				);
+				// Imported fill-ups should be visible, so switch the vehicle's Fuel tab on.
+				tx.update(assets).set({ fuelEnabled: true }).where(eq(assets.id, v!.assetId)).run();
 			} else if (meter) {
 				const { reading } = addReading(tx, meter.id, {
 					date: v!.date,
@@ -497,6 +576,15 @@ export function undoImport(db: Db, dataDir: string, userId: string, batchId: str
 	if (!batch) throw new UserError('That import was not found or was already undone.');
 	let removed = 0;
 	db.transaction((tx) => {
+		// Fill-ups first: deleting one also deletes its reading and expense.
+		for (const f of tx
+			.select()
+			.from(fuelEntries)
+			.where(eq(fuelEntries.importBatchId, batchId))
+			.all()) {
+			deleteFuelEntry(tx, dataDir, f.assetId, f.id);
+			removed++;
+		}
 		for (const r of tx
 			.select()
 			.from(serviceRecords)
@@ -538,7 +626,8 @@ export function templateCsv(kind: Kind): string {
 			''
 		],
 		expense: ['2025-03-04', 'Blue Civic', '612.00', 'Insurance', 'State Farm', '6 months'],
-		reading: ['2025-03-04', 'Blue Civic', '48250']
+		reading: ['2025-03-04', 'Blue Civic', '48250'],
+		fuel: ['2025-03-04', 'Blue Civic', '48250', '11.8', '45.20', 'yes', 'Shell', '']
 	};
 	const header = FIELDS[kind].map((f) => f.label.replace(/ \(.*\)$/, ''));
 	return (

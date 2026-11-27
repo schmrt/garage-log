@@ -26,6 +26,8 @@ const { createScheduleItem, scheduleItemSchema } = await import('./schedule.ts')
 const { createServiceRecord } = await import('./service.ts');
 const { createExpense, expenseSchema } = await import('./expenses.ts');
 const { addAttachments } = await import('./attachments.ts');
+const { createFuelEntry, fuelSchema } = await import('./fuel.ts');
+const { createRule, ruleSchema } = await import('./recurring.ts');
 const { assetShares } = await import('./db/schema.ts');
 const { toPublicUser } = await import('./users.ts');
 
@@ -105,6 +107,37 @@ async function world() {
 	const [file] = await addAttachments(t.db, dataRoot, { assetId: asset.id }, [
 		{ name: 'a.pdf', bytes: PDF }
 	]);
+	const { entry: fuel } = createFuelEntry(
+		t.db,
+		asset.id,
+		'USD',
+		fuelSchema.parse({
+			date: '2026-02-05',
+			meterId: meter.id,
+			odometer: '1650',
+			volume: '9',
+			volumeUnit: 'gal_us',
+			totalCents: '27',
+			fullTank: 'on',
+			vendor: '',
+			note: ''
+		})
+	);
+	const { rule } = createRule(
+		t.db,
+		asset.id,
+		owner.id,
+		'USD',
+		ruleSchema.parse({
+			category: 'Insurance',
+			amountCents: '90',
+			vendor: '',
+			note: '',
+			frequency: 'monthly',
+			startDate: '2026-01-15'
+		}),
+		'2026-03-01'
+	);
 	t.db.insert(assetShares).values({ assetId: asset.id, userId: viewer.id, role: 'viewer' }).run();
 
 	const params = {
@@ -113,7 +146,9 @@ async function world() {
 		recordId: record.id,
 		expenseId: expense.id,
 		attachmentId: file.id,
-		variant: 'original'
+		variant: 'original',
+		entryId: fuel.id,
+		ruleId: rule.id
 	};
 	// Plausible values for every field any action reads, so owner calls really succeed.
 	const fields: Record<string, string> = {
@@ -158,7 +193,17 @@ async function world() {
 		timeInterval: '6',
 		timeUnit: 'months',
 		lastDone: 'unknown',
-		partsSpec: ''
+		partsSpec: '',
+		odometer: '1700',
+		volume: '10',
+		volumeUnit: 'gal_us',
+		totalCents: '30',
+		fullTank: 'on',
+		frequency: 'monthly',
+		startDate: '2026-02-01',
+		active: 'on',
+		templateName: 'Mine',
+		fuelEnabled: 'on'
 	};
 	// Some forms need their own values where the shared ones above do not fit.
 	const overrides: Record<string, Record<string, string>> = {
@@ -167,7 +212,8 @@ async function world() {
 		'/assets/[id]/schedule/new action default': { category: 'engine' },
 		'/assets/[id]/schedule/[itemId] action save': { category: 'engine' },
 		'/assets/[id]/schedule/starter action default': { keep_0: 'on', months_0: '6' },
-		'/assets/[id]/settings action unshare': { userId: viewer.id }
+		'/assets/[id]/settings action unshare': { userId: viewer.id },
+		'/assets/[id]/expenses/recurring/new action default': { category: 'Insurance' }
 	};
 	return { t, owner, viewer, stranger, asset, params, fields, overrides };
 }

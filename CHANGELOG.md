@@ -3,6 +3,23 @@
 All notable changes are listed here. Versions match the Git tags and the version
 recorded in export files.
 
+## 0.7.0 — Phase 6a: Extras, first half (unreleased)
+
+- Fuel log, switched on per vehicle: fill-ups with odometer, amount, price and full/partial
+  tank; each adds a mileage reading and a fuel expense. Economy between full tanks in mpg, UK mpg
+  or L/100 km. Fill-ups can be imported from a spreadsheet.
+- Recurring costs (weekly, monthly, quarterly, yearly) that enter an expense on each date,
+  backfilling from a past start date. Deleted entries are not recreated.
+- Save a vehicle's schedule as your own starter template; offered when adding a vehicle and on
+  the starter schedule, converted between miles and km. Account → My templates.
+- Web app manifest and icons, so the app can be added to a phone's home screen.
+- REST API under /api/v1 with personal access tokens (Account → API tokens): list assets, get
+  one asset, due and overdue items with counts, add a meter reading, log a service. OpenAPI
+  description at /api/v1/openapi.json.
+- Generic webhook notification channel posting reminders as JSON.
+- Export format version 2 (adds fill-ups, recurring rules and saved templates).
+- Fixes: long URLs in error messages no longer widen the page on phones.
+
 ## 0.6.0 — Phase 5: Sharing and portability (unreleased)
 
 - Share a vehicle with other users as viewer or editor, change or remove access, and transfer

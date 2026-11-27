@@ -1,5 +1,5 @@
-<!-- Frame for an asset's pages: back link and the tab bar. Tabs for later phases
-     (Schedule, History, Expenses...) are added as those phases are built. -->
+<!-- Frame for an asset's pages: back link and the tab bar. Optional sections (Fuel) appear
+     only when the owner has switched them on in Settings. -->
 <script lang="ts">
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -21,6 +21,9 @@
 		{ label: 'Schedule', href: resolve('/assets/[id]/schedule', { id: data.asset.id }) },
 		{ label: 'History', href: resolve('/assets/[id]/history', { id: data.asset.id }) },
 		{ label: 'Expenses', href: resolve('/assets/[id]/expenses', { id: data.asset.id }) },
+		...(data.asset.fuelEnabled
+			? [{ label: 'Fuel', href: resolve('/assets/[id]/fuel', { id: data.asset.id }) }]
+			: []),
 		{ label: 'Files', href: resolve('/assets/[id]/files', { id: data.asset.id }) },
 		{ label: 'Readings', href: resolve('/assets/[id]/readings', { id: data.asset.id }) },
 		{ label: 'Reminders', href: resolve('/assets/[id]/notifications', { id: data.asset.id }) },

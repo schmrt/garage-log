@@ -9,6 +9,7 @@ import { parseForm } from '#lib/server/forms.ts';
 import { requireUser } from '#lib/server/guards.ts';
 import { listMeters } from '#lib/server/meters.ts';
 import { starterOffer } from '#lib/server/schedule.ts';
+import { listTemplates } from '#lib/server/templates.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals }) => {
@@ -23,8 +24,11 @@ export const actions: Actions = {
 		if (!parsed.ok) return parsed.failure;
 		const db = getDb();
 		const asset = createAsset(db, user.id, parsed.data, today());
-		// Offer the starter schedule straight away when there is one for this type.
-		if (starterOffer(asset.type, listMeters(db, asset.id)).length > 0) {
+		// Offer the starter schedule straight away when there is one for this type, or a saved one.
+		if (
+			starterOffer(asset.type, listMeters(db, asset.id)).length > 0 ||
+			listTemplates(db, user.id).length > 0
+		) {
 			redirect(303, `/assets/${asset.id}/schedule/starter?new`);
 		}
 		redirect(303, `/assets/${asset.id}`);

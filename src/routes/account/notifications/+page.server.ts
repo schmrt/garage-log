@@ -54,7 +54,7 @@ export const actions: Actions = {
 		if (!channel) error(404, 'Not found');
 		const result = await sendTestMessage(db, channel, today());
 		return result.ok
-			? { done: `Test sent to ${channel.name}. Check Discord.` }
+			? { done: `Test sent to ${channel.name}.` }
 			: { testError: `Test to ${channel.name} failed: ${result.error}` };
 	},
 

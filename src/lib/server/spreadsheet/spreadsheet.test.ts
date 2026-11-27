@@ -5,6 +5,9 @@ import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createAsset } from '../assets.ts';
 import { listExpenses } from '../expenses.ts';
+import { listFuel } from '../fuel.ts';
+import { eq } from 'drizzle-orm';
+import { assets } from '../db/schema.ts';
 import { listMeters } from '../meters.ts';
 import { createScheduleItem, listScheduleWithDue, scheduleItemSchema } from '../schedule.ts';
 import { listServiceRecords } from '../service.ts';
@@ -22,6 +25,8 @@ import {
 import { detectDateOrder, parseCsv, parseDate, parseMoneyCents, parseNumber } from './values.ts';
 
 let t: TestDb;
+const getAsset = (db: TestDb['db'], id: string) =>
+	db.select().from(assets).where(eq(assets.id, id)).get();
 beforeEach(() => (t = makeTestDb()));
 afterEach(() => t.cleanup());
 
@@ -312,5 +317,49 @@ describe('mapping and checking rows', () => {
 			['Fuel', 5810, 'Costco'],
 			['Insurance', 61_200, 'State Farm']
 		]);
+	});
+
+	it('imports fill-ups with economy, skips repeats, and undoes cleanly', () => {
+		const { user, car } = setup();
+		const csv: Sheet = {
+			name: 'CSV',
+			rows: parseCsv(
+				'Date,Odometer,Gallons,Total,Full,Station\n' +
+					'2025-03-01,45000,10,35.00,yes,Shell\n' +
+					'2025-03-10,45150,4,14.00,no,Shell\n' +
+					'2025-03-20,45300,6,21.00,,Costco\n' +
+					'2025-03-25,45400,,,yes,\n'
+			)
+		};
+		const settings: Settings = {
+			kind: 'fuel',
+			sheet: 0,
+			headerRow: 1,
+			mapping: guessMapping('fuel', csv.rows[0] as string[]),
+			assetId: car.id,
+			dateOrder: null,
+			matchSchedule: false
+		};
+		expect(settings.mapping).toMatchObject({ reading: 1, volume: 2, cost: 3, full: 4, shop: 5 });
+		const preview = checkRows(t.db, user.id, csv, settings);
+		expect(preview.counts).toEqual({ ready: 3, duplicate: 0, invalid: 1 });
+		expect(preview.rows[3].reason).toBe('Fuel amount is empty');
+		expect(preview.rows[1].value?.fullTank).toBe(false);
+		const { batchId } = importRows(t.db, user.id, 'USD', 'fuel.csv', 'fuel', preview, 'gal_us');
+
+		const { rows, average } = listFuel(t.db, car.id, 'mpg_us');
+		expect(rows).toHaveLength(3);
+		expect(average).toBeCloseTo(300 / 10); // 300 mi on 4 + 6 gal
+		expect(listMeters(t.db, car.id)[0].currentValue).toBe(45_300);
+		expect(listExpenses(t.db, [car.id]).filter((e) => e.category === 'Fuel')).toHaveLength(3);
+		expect(getAsset(t.db, car.id)?.fuelEnabled).toBe(true);
+
+		// The same file again: everything is already here.
+		expect(checkRows(t.db, user.id, csv, settings).counts.duplicate).toBe(3);
+
+		expect(undoImport(t.db, t.dir, user.id, batchId)).toBe(3);
+		expect(listFuel(t.db, car.id, 'mpg_us').rows).toHaveLength(0);
+		expect(listExpenses(t.db, [car.id])).toHaveLength(0);
+		expect(listMeters(t.db, car.id)[0].currentValue).toBe(40_000);
 	});
 });

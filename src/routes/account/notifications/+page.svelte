@@ -1,4 +1,4 @@
-<!-- Notification channels: each Discord webhook, shown only by its last few characters,
+<!-- Notification channels: each Discord or generic webhook, shown only masked,
      with Send test, Make default and Delete; then the recent delivery log. -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
@@ -22,6 +22,10 @@
 			new Date(iso)
 		);
 	let busy = $state<string | null>(null);
+	// svelte-ignore state_referenced_locally
+	let channelType = $state(
+		form && 'values' in form && form.values?.type === 'webhook' ? 'webhook' : 'discord'
+	);
 </script>
 
 <svelte:head><title>Notifications · {APP_NAME}</title></svelte:head>
@@ -29,8 +33,9 @@
 <p><a href={resolve('/account')}>‹ Account</a></p>
 <h1 class="page-title">Notifications</h1>
 <p class="muted">
-	Reminders go to Discord through a webhook. The check runs daily at {data.notifyTime} ({data.timeZone}),
-	and again whenever mileage or a service is saved.
+	Reminders go to Discord, or as JSON to any web address (a generic webhook, for Home Assistant,
+	Node-RED or your own script). The check runs daily at {data.notifyTime} ({data.timeZone}), and
+	again whenever mileage or a service is saved.
 </p>
 
 {#if form && 'done' in form && form.done}<p class="muted" role="status">{form.done}</p>{/if}
@@ -46,7 +51,7 @@
 				<div>
 					{c.name}{#if c.isDefault}<span class="muted">&nbsp;· default</span>{/if}
 				</div>
-				<div class="hint">Discord webhook {c.masked}</div>
+				<div class="hint">{c.type === 'webhook' ? 'Webhook' : 'Discord webhook'} {c.masked}</div>
 			</div>
 			<div class="button-row">
 				<form
@@ -88,9 +93,16 @@
 	{/each}
 </section>
 
-<h2 class="panel-heading">Add a Discord channel</h2>
+<h2 class="panel-heading">Add a channel</h2>
 <section class="panel padded">
 	<form method="POST" action="?/add" class="form" use:enhance>
+		<label>
+			Type
+			<select name="type" bind:value={channelType}>
+				<option value="discord">Discord</option>
+				<option value="webhook">Generic webhook (JSON)</option>
+			</select>
+		</label>
 		<label>
 			Name
 			<input
@@ -110,14 +122,24 @@
 				required
 				autocomplete="off"
 				spellcheck="false"
-				placeholder="https://discord.com/api/webhooks/…"
+				placeholder={channelType === 'discord'
+					? 'https://discord.com/api/webhooks/…'
+					: 'http://homeassistant.local:8123/api/webhook/…'}
 			/>
 			{#if errorFor('url')}<span class="field-error">{errorFor('url')}</span>{/if}
 		</label>
-		<p class="hint">
-			In Discord: Server Settings → Integrations → Webhooks → New Webhook → Copy Webhook URL. The
-			URL works like a password; after saving, only its last few characters are shown.
-		</p>
+		{#if channelType === 'discord'}
+			<p class="hint">
+				In Discord: Server Settings → Integrations → Webhooks → New Webhook → Copy Webhook URL. The
+				URL works like a password; after saving, only its last few characters are shown.
+			</p>
+		{:else}
+			<p class="hint">
+				Each reminder is sent as a JSON POST with the title, severity ("overdue", "due_soon" or
+				"info"), a link when BASE_URL is set, and one entry per item. The README shows an example.
+				Treat the URL as a secret; after saving, only its host and last few characters are shown.
+			</p>
+		{/if}
 		<div class="button-row"><button class="button">Add channel</button></div>
 	</form>
 </section>

@@ -100,6 +100,15 @@ export function setAssetStatus(db: Db, assetId: string, status: AssetStatus): vo
 	db.update(assets).set({ status }).where(eq(assets.id, assetId)).run();
 }
 
+/** Optional sections an owner can switch on per asset. Only the fuel log for now. */
+export function setAssetFeatures(
+	db: Db,
+	assetId: string,
+	features: { fuelEnabled: boolean }
+): void {
+	db.update(assets).set(features).where(eq(assets.id, assetId)).run();
+}
+
 export function setHero(db: Db, assetId: string, heroImage: string | null): void {
 	db.update(assets)
 		.set({ heroImage, heroFocusX: 50, heroFocusY: 50 })

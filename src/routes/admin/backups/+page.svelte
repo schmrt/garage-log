@@ -78,18 +78,6 @@
 </section>
 
 <style>
-	.form .check {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		color: var(--text);
-		font-size: 1rem;
-		min-height: var(--tap);
-	}
-	.check input {
-		width: 1.2rem;
-		height: 1.2rem;
-	}
 	.row-link {
 		color: var(--text);
 		text-decoration: none;

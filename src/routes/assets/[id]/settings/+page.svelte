@@ -280,6 +280,18 @@
 	everything and change nothing. Only you can change these settings.
 </p>
 
+<h2 class="panel-heading">Sections</h2>
+<section class="panel padded">
+	<form method="POST" action="?/features" class="form" use:enhance={keep}>
+		<label class="check">
+			<input type="checkbox" name="fuelEnabled" checked={a.fuelEnabled} />
+			Fuel log: record fill-ups and see fuel economy
+		</label>
+		<p class="hint">Switching it off hides the Fuel tab. Fill-ups already logged are kept.</p>
+		<div class="button-row"><button class="button secondary">Save</button></div>
+	</form>
+</section>
+
 <h2 class="panel-heading">Status</h2>
 <section class="panel padded">
 	<form method="POST" action="?/status" class="button-row" use:enhance>

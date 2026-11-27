@@ -1,6 +1,7 @@
 <!-- Schedule tab: all maintenance items with their status, sorted by urgency.
      Tap an item to edit it, skip it, snooze it, or mark it done. -->
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { APP_NAME } from '#lib/app-info.ts';
 	import DueRow from '#lib/components/DueRow.svelte';
@@ -8,7 +9,7 @@
 	import { formatDate } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 
 	const canEdit = $derived(data.role === 'owner' || data.role === 'editor');
 	const datePref = $derived(data.user?.prefDateFormat ?? 'auto');
@@ -91,9 +92,33 @@
 {#if canEdit && data.hasStarter && data.active.length > 0}
 	<p>
 		<a href={resolve('/assets/[id]/schedule/starter', { id: data.asset.id })}>
-			Add items from the starter schedule
+			Add items from a starter schedule
 		</a>
 	</p>
+{/if}
+
+{#if canEdit && data.active.length + data.finished.length > 0}
+	<!-- Saves the repeating items (intervals, parts specs, notes) for setting up another vehicle. -->
+	<details class="save-template">
+		<summary>Save this schedule as my template</summary>
+		<form method="POST" action="?/saveTemplate" class="form" use:enhance>
+			<label class="label">
+				Template name
+				<input name="templateName" maxlength="60" required value={`${data.asset.name} schedule`} />
+			</label>
+			<!-- A failed save sends either a field message (no name) or a general one (nothing to save). -->
+			{#if form && 'errors' in form && (form.errors?.templateName || form.message)}
+				<p class="form-message" role="alert">{form.errors?.templateName ?? form.message}</p>
+			{/if}
+			{#if form && 'templateSaved' in form}
+				<p class="notice" role="status">
+					Saved "{form.templateSaved}". It is offered when you add a vehicle, and on any vehicle's
+					starter schedule.
+				</p>
+			{/if}
+			<div class="button-row"><button class="button secondary">Save template</button></div>
+		</form>
+	</details>
 {/if}
 
 <style>
@@ -113,6 +138,16 @@
 		justify-items: center;
 		text-align: center;
 		padding: 2rem 1rem;
+	}
+	.save-template {
+		margin-top: 1.5rem;
+	}
+	.save-template summary {
+		min-height: var(--tap);
+		display: flex;
+		align-items: center;
+		color: var(--action);
+		cursor: pointer;
 	}
 	.row-link {
 		color: var(--text);

@@ -1,7 +1,8 @@
 # Export format
 
 A Garage Log export is one `.zip` file that moves data between instances without losing anything.
-This describes **format version 1**. The code that defines it is in
+This describes **format version 2** (version 1 files still import; they simply lack the
+tables added in version 2). The code that defines it is in
 `src/lib/server/portability/` (`format.ts` lists the tables).
 
 ## Contents
@@ -21,8 +22,8 @@ files/             photos and attachments, laid out as on disk
 ```json
 {
 	"format": "garage-log-export",
-	"formatVersion": 1,
-	"appVersion": "0.6.0",
+	"formatVersion": 2,
+	"appVersion": "0.7.0",
 	"exportedAt": "2026-11-27T18:00:00.000Z",
 	"scope": { "type": "user", "includesSecrets": false },
 	"counts": { "assets": 2, "serviceRecords": 14 }
@@ -46,20 +47,23 @@ same field names as the app's database schema (`src/lib/server/db/schema.ts`, in
 | `assets`               | yes                | `ownerId` becomes the importing user, except in a full restore |
 | `meters`               | yes                |                                                                |
 | `serviceRecords`       | yes                |                                                                |
-| `meterReadings`        | yes                | `serviceRecordId` links readings entered on a service          |
+| `fuelEntries`          | yes                | Fill-ups (v2). The price is on the linked expense              |
+| `meterReadings`        | yes                | `serviceRecordId` / `fuelEntryId` link where they came from    |
 | `scheduleItems`        | yes                |                                                                |
 | `scheduleEvents`       | yes                | Skips and snoozes                                              |
 | `serviceLineItems`     | yes                |                                                                |
-| `expenses`             | yes                | Amounts in whole cents, with their `currency`                  |
+| `expenseRules`         | yes                | Recurring costs (v2)                                           |
+| `expenses`             | yes                | Whole cents with `currency`; may link a fill-up or a rule      |
 | `attachments`          | yes                | Metadata; the file itself is under `files/`                    |
 | `expenseCategories`    | yes                | Categories the user added                                      |
+| `scheduleTemplates`    | user and instance  | Saved starter schedules (v2), items as JSON                    |
 | `users`                | instance only      | Includes password hashes (Argon2id), never passwords           |
 | `assetShares`          | instance only      |                                                                |
 | `garagePositions`      | instance only      |                                                                |
 | `notificationChannels` | instance + secrets | Contains Discord webhook URLs                                  |
 | `notificationRoutes`   | instance only      |                                                                |
 
-Never exported: sessions, invite links, the notification delivery log, spreadsheet-import
+Never exported: sessions, invite links, API tokens, the notification delivery log, spreadsheet-import
 history, and instance settings.
 
 General rules:

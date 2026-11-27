@@ -1,8 +1,9 @@
 // Server hooks: code SvelteKit runs at startup (`init`) and around every request (`handle`).
 // `handle` decides who is logged in and sends visitors to setup or login when needed.
 
-import { redirect } from '@sveltejs/kit';
+import { json, redirect } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import { authenticateApiToken, bearerToken } from '#lib/server/api/tokens.ts';
 import { clearSessionCookie, setSessionCookie } from '#lib/server/auth/cookies.ts';
 import { SESSION_COOKIE, validateSession } from '#lib/server/auth/sessions.ts';
 import { getConfig } from '#lib/server/config.ts';
@@ -23,6 +24,8 @@ function isPublicPath(pathname: string): boolean {
 		pathname === '/setup' ||
 		pathname === '/register' ||
 		pathname === '/healthz' ||
+		// Browsers fetch the manifest without cookies, so it must be readable before login.
+		pathname === '/manifest.webmanifest' ||
 		pathname.startsWith('/invite/')
 	);
 }
@@ -58,6 +61,26 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	const db = getDb();
+	if (!setupDone) setupDone = countUsers(db) > 0;
+
+	// The REST API: a Bearer token is the only way in. The session cookie is ignored on purpose,
+	// so another website cannot make a logged-in browser call the API on someone's behalf.
+	if (pathname.startsWith('/api/')) {
+		event.locals.user = null;
+		event.locals.sessionToken = null;
+		event.locals.theme = 'auto';
+		if (!setupDone) return json({ message: 'Finish setup in the browser first.' }, { status: 503 });
+		if (pathname !== '/api/v1/openapi.json') {
+			const token = bearerToken(event.request.headers.get('authorization'));
+			event.locals.user = token ? authenticateApiToken(db, token) : null;
+			if (!event.locals.user)
+				return json(
+					{ message: 'Send a valid personal access token: Authorization: Bearer glt_…' },
+					{ status: 401, headers: { 'www-authenticate': 'Bearer' } }
+				);
+		}
+		return resolve(event);
+	}
 
 	// Who is this? Look up the session cookie, refreshing it if the session was extended.
 	event.locals.user = null;
@@ -75,7 +98,6 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	// First run: nothing works until the admin account exists.
-	if (!setupDone) setupDone = countUsers(db) > 0;
 	if (!setupDone && pathname !== '/setup' && pathname !== '/healthz') redirect(303, '/setup');
 
 	if (!event.locals.user && !isPublicPath(pathname)) {

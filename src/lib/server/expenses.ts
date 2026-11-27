@@ -52,7 +52,7 @@ export function categoriesFor(db: Db, userId: string): string[] {
 }
 
 /** Remembers a category the user typed that is not in their list yet. */
-function rememberCategory(db: Db, userId: string, name: string): void {
+export function rememberCategory(db: Db, userId: string, name: string): void {
 	if ((DEFAULT_EXPENSE_CATEGORIES as readonly string[]).includes(name)) return;
 	db.insert(expenseCategories).values({ userId, name }).onConflictDoNothing().run();
 }

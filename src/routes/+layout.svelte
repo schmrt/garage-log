@@ -15,6 +15,7 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
+	<meta name="apple-mobile-web-app-title" content={APP_NAME} />
 	<title>{APP_NAME}</title>
 </svelte:head>
 

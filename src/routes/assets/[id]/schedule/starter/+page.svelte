@@ -4,13 +4,17 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { APP_NAME } from '#lib/app-info.ts';
+	import { ASSET_TYPE_LABELS } from '#lib/asset-types.ts';
 	import { UNIT_SHORT } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
-	// svelte-ignore state_referenced_locally
-	let keep = $state(data.rows.map(() => data.existingCount === 0));
+	// Which rows are ticked. A writable $derived: it starts afresh when another template's rows
+	// load, and each tick replaces the whole array so Svelte sees the change.
+	let keep = $derived(data.rows.map(() => data.existingCount === 0));
+	const templateHref = (id: string) =>
+		`${resolve('/assets/[id]/schedule/starter', { id: data.asset.id })}?template=${id}${data.justAdded ? '&new' : ''}`;
 	const needsHours = $derived(data.rows.some((r, i) => keep[i] && r.needsHoursMeter));
 	const hoursName = $derived(
 		data.asset.type === 'bicycle' || data.asset.type === 'e-bike' ? 'ride hours' : 'engine hours'
@@ -24,11 +28,39 @@
 	{data.justAdded ? `Set up ${data.asset.name}'s schedule` : 'Starter schedule'}
 </h1>
 <p class="muted">
-	Common maintenance for this type of vehicle. Untick anything that does not apply and adjust the
-	intervals. These are rules of thumb, not manufacturer figures: <strong>
-		check your owner's manual.
-	</strong>
+	{#if data.chosenId === 'builtin'}
+		Common maintenance for this type of vehicle. Untick anything that does not apply and adjust the
+		intervals. These are rules of thumb, not manufacturer figures:
+		<strong>check your owner's manual.</strong>
+	{:else}
+		Items from your saved template, with their parts specs and notes. Untick anything that does not
+		apply and adjust the intervals.
+	{/if}
 </p>
+
+{#if data.saved.length > 0}
+	<!-- Plain links, so switching template is just loading the page with ?template=.
+	     templateHref() builds each one with resolve(). -->
+	<!-- eslint-disable svelte/no-navigation-without-resolve -->
+	<nav class="panel templates" aria-label="Templates">
+		{#if data.hasBuiltIn}
+			<a
+				href={templateHref('builtin')}
+				aria-current={data.chosenId === 'builtin' ? 'true' : undefined}
+			>
+				Built-in ({ASSET_TYPE_LABELS[data.asset.type]})
+			</a>
+		{/if}
+		{#each data.saved as t (t.id)}
+			<a href={templateHref(t.id)} aria-current={data.chosenId === t.id ? 'true' : undefined}>
+				{t.name}
+				<span class="muted">· {ASSET_TYPE_LABELS[t.assetType]}</span>
+			</a>
+		{/each}
+	</nav>
+	<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	<p class="hint"><a href={resolve('/account/templates')}>Manage my templates</a></p>
+{/if}
 
 {#if data.existingCount > 0}
 	<p class="notice">
@@ -49,10 +81,15 @@
 	}}
 >
 	<section class="panel">
-		{#each data.rows as row, i (row.name)}
+		{#each data.rows as row, i (`${data.chosenId}-${i}`)}
 			<div class="row" class:off={!keep[i]}>
 				<label class="keep">
-					<input type="checkbox" name="keep_{i}" bind:checked={keep[i]} />
+					<input
+						type="checkbox"
+						name="keep_{i}"
+						checked={keep[i]}
+						onchange={(e) => (keep = keep.with(i, e.currentTarget.checked))}
+					/>
 					<span>{row.name}</span>
 				</label>
 				<div class="intervals">
@@ -107,6 +144,30 @@
 </form>
 
 <style>
+	.templates {
+		display: grid;
+		margin-bottom: 0.5rem;
+	}
+	.templates a {
+		display: flex;
+		align-items: center;
+		gap: 0.3rem;
+		min-height: var(--tap);
+		padding: 0 1rem;
+		color: var(--text);
+		text-decoration: none;
+	}
+	.templates a + a {
+		border-top: 0.5px solid var(--hairline);
+	}
+	.templates a[aria-current='true'] {
+		font-weight: 600;
+	}
+	.templates a[aria-current='true']::after {
+		content: '✓';
+		margin-left: auto;
+		color: var(--action);
+	}
 	.row {
 		display: flex;
 		flex-wrap: wrap;

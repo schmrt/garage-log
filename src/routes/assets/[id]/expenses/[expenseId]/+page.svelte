@@ -52,6 +52,14 @@
 		</a>. Its date and vendor follow the service record.
 	</p>
 {/if}
+{#if e.fuelEntryId}
+	<p class="hint">
+		This is the cost of a
+		<a href={resolve('/assets/[id]/fuel/[entryId]', { id: data.asset.id, entryId: e.fuelEntryId })}>
+			fill-up
+		</a>. Editing the fill-up updates this expense.
+	</p>
+{/if}
 {#if e.note}<section class="panel padded note">{e.note}</section>{/if}
 
 <h2 class="panel-heading">Files</h2>
