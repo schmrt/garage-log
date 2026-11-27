@@ -27,6 +27,8 @@ function isPublicPath(pathname: string): boolean {
 	);
 }
 
+const MAX_REQUEST_BYTES = 130 * 1024 * 1024;
+
 // Once an account exists setup is finished for good, so stop counting users on every request.
 let setupDone = false;
 
@@ -42,6 +44,17 @@ export const handle: Handle = async ({ event, resolve }) => {
 				`Add it to your .env file, or open the app at one of: ${allowedOrigins.join(', ')}`,
 			{ status: 403 }
 		);
+	}
+
+	// Request size: 130 MB for everything except the streaming import upload. The adapter's own
+	// limit is switched off in server.js so that one route can accept large exports.
+	if (event.request.body && pathname !== '/import/upload') {
+		const header = event.request.headers.get('content-length');
+		const length = header === null ? NaN : Number(header);
+		if (!Number.isFinite(length))
+			return new Response('A Content-Length header is required.', { status: 411 });
+		if (length > MAX_REQUEST_BYTES)
+			return new Response('That upload is too large (130 MB at most).', { status: 413 });
 	}
 
 	const db = getDb();

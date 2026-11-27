@@ -112,3 +112,24 @@ Newest at the bottom of each section.
 - **Save triggers:** saving a reading or a service queues a check for that vehicle in the background, so the page never waits on Discord.
 - **Routing is per user and per vehicle** (`notification_routes`). Without a saved choice, the owner's reminders go to their default channel, and someone the vehicle is shared with gets none until they switch it on, so sharing never surprises anyone with messages. Archived and sold vehicles never send. Muting is per item and affects everyone, because it is about the item.
 - **No vehicle photo in messages.** Discord cannot fetch images from a Tailscale-only server, as the spec notes.
+
+## Phase 5: sharing and portability
+
+- **Sharing is managed by the owner on the vehicle's Settings tab.** Transferring ownership leaves the previous owner as an editor, so nothing vanishes from their garage unexpectedly. The new owner can remove them. Unsharing also removes that person's garage position and reminder settings for the vehicle.
+- **Route access test discovers routes itself.** `route-access.test.ts` loads every `+page.server.ts` and `+server.ts` under `src/routes/assets` and `src/routes/files` with Vite's `import.meta.glob`. It calls every action and POST/PUT/PATCH/DELETE handler as a viewer and as a stranger, and checks that the database and stored files are unchanged and the status is 403/404. It also calls each one as the owner and requires that every call changes something, so the test can't pass vacuously. New routes are covered automatically. A viewer's own reminder choices are the one, separately tested, exception.
+- **Export is a zip written to a temporary file, then streamed.** Memory stays small for large garages. JSON tables are sorted by ID, so identical data gives identical files: the round trip compares them byte for byte, except `exportedAt`.
+- **Import validation uses `drizzle-zod`** to generate each table's checks from the schema, so the importer can't drift from the database. References are checked explicitly, giving a readable message instead of SQLite's bare "FOREIGN KEY constraint failed".
+- **Merging never touches another user's asset with the same ID**; the user is told to import as a copy. Assets imported by merge or copy belong to the importer. Shares, channels, routes and accounts come back only in a full restore by the admin.
+- **The import upload streams to disk** through `PUT /import/upload` (up to 20 GB). For that, adapter-node's global body limit is switched off in `server.js`, and `hooks.server.ts` enforces 130 MB (with a required Content-Length) on every other request.
+- **Backups are zips of a `VACUUM INTO` snapshot plus `uploads/`**, written to a `.partial` file and renamed when complete. Nightly backups are off by default (the spec calls them optional) and are switched on by the admin, at 03:00 server time. Each is a full copy, so disk use is noted on the page.
+- **Spreadsheet import keeps a batch ID** on every service record, expense and reading it creates (`import_batch_id`), so an import can be undone as a whole. It reads cell values only: formulas give their saved results. `.xlsm` files, and any workbook containing `vbaProject.bin`, are refused.
+- **Spreadsheet date order:** a/b/yyyy dates are read day-first or month-first when any value in the column settles it (a number above 12). Otherwise the user is asked. ISO dates, month names and real Excel date cells never need asking.
+- **Duplicate detection on re-import:** service = vehicle + date + work + cost; expense = vehicle + date + amount + vendor/note/category; reading = vehicle + date + value. Rows repeated within the same file count too.
+- **Fill-ups from spreadsheets wait for the fuel log (Phase 6).** There is no fuel table yet to import into.
+- **Column mappings are remembered per user and kind**, keyed by the header text, in `app_settings`.
+
+### New dependencies
+
+- **fflate**: zip reading and writing, streaming, no dependencies. Used for exports, imports and backups.
+- **drizzle-zod**: generates import validation from the Drizzle schema (supports zod 4).
+- **read-excel-file**: reads `.xlsx` cell values in Node. Small and focused on reading; there is no writer, which isn't needed. CSV is read by a small parser in `values.ts`.

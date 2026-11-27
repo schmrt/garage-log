@@ -1,0 +1,182 @@
+// Builds an export: manifest.json, data.json and a files/ folder, zipped into a temporary
+// file so even a large garage never sits in memory. See docs/EXPORT_FORMAT.md.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { eq, inArray } from 'drizzle-orm';
+import { strToU8, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
+import { APP_VERSION } from '../../app-info.ts';
+import type { Db } from '../db/index.ts';
+import {
+	assets,
+	attachments,
+	expenseCategories,
+	expenses,
+	meterReadings,
+	meters,
+	scheduleEvents,
+	scheduleItems,
+	serviceLineItems,
+	serviceRecords
+} from '../db/schema.ts';
+import { assetUploadDir } from '../files.ts';
+import { newId } from '../ids.ts';
+import {
+	FORMAT_NAME,
+	FORMAT_VERSION,
+	TABLES,
+	type ExportData,
+	type Manifest,
+	type Row
+} from './format.ts';
+
+export type ExportScope =
+	| { type: 'asset'; assetId: string; userId: string }
+	| { type: 'user'; userId: string }
+	| { type: 'instance'; includeSecrets: boolean };
+
+const byId = (a: Row, b: Row) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** Collects every record in scope, each table sorted by ID so two exports of the same data match. */
+export function collectData(db: Db, scope: ExportScope): ExportData {
+	const assetRows =
+		scope.type === 'asset'
+			? db.select().from(assets).where(eq(assets.id, scope.assetId)).all()
+			: scope.type === 'user'
+				? db.select().from(assets).where(eq(assets.ownerId, scope.userId)).all()
+				: db.select().from(assets).all();
+	const assetIds = assetRows.map((a) => a.id);
+	const ids = assetIds.length > 0 ? assetIds : ['-'];
+
+	const meterRows = db.select().from(meters).where(inArray(meters.assetId, ids)).all();
+	const meterIds = meterRows.map((m) => m.id);
+	const recordRows = db
+		.select()
+		.from(serviceRecords)
+		.where(inArray(serviceRecords.assetId, ids))
+		.all();
+	const recordIds = recordRows.map((r) => r.id);
+	const itemRows = db.select().from(scheduleItems).where(inArray(scheduleItems.assetId, ids)).all();
+	const itemIds = itemRows.map((i) => i.id);
+
+	const data: ExportData = {
+		assets: assetRows,
+		meters: meterRows,
+		serviceRecords: recordRows,
+		meterReadings: meterIds.length
+			? db.select().from(meterReadings).where(inArray(meterReadings.meterId, meterIds)).all()
+			: [],
+		scheduleItems: itemRows,
+		scheduleEvents: itemIds.length
+			? db
+					.select()
+					.from(scheduleEvents)
+					.where(inArray(scheduleEvents.scheduleItemId, itemIds))
+					.all()
+			: [],
+		serviceLineItems: recordIds.length
+			? db
+					.select()
+					.from(serviceLineItems)
+					.where(inArray(serviceLineItems.serviceRecordId, recordIds))
+					.all()
+			: [],
+		expenses: db.select().from(expenses).where(inArray(expenses.assetId, ids)).all(),
+		attachments: db.select().from(attachments).where(inArray(attachments.assetId, ids)).all(),
+		expenseCategories:
+			scope.type === 'instance'
+				? db.select().from(expenseCategories).all()
+				: db
+						.select()
+						.from(expenseCategories)
+						.where(eq(expenseCategories.userId, scope.userId))
+						.all()
+	};
+
+	if (scope.type === 'instance') {
+		for (const { key, table } of TABLES) {
+			if (key === 'notificationChannels' && !scope.includeSecrets) continue; // webhook URLs are secrets
+			data[key] ??= db.select().from(table).all() as Row[];
+		}
+	}
+	for (const key of Object.keys(data) as (keyof ExportData)[])
+		data[key] = [...(data[key] ?? [])].sort(byId);
+	return data;
+}
+
+/** Every stored file of the given assets, as [path inside the zip, path on disk]. */
+function filesFor(dataDir: string, assetIds: string[]): [string, string][] {
+	const result: [string, string][] = [];
+	for (const assetId of assetIds) {
+		const dir = assetUploadDir(dataDir, assetId);
+		if (!fs.existsSync(dir)) continue;
+		for (const rel of (fs.readdirSync(dir, { recursive: true }) as string[]).sort()) {
+			const abs = path.join(dir, rel);
+			if (fs.statSync(abs).isFile())
+				result.push([`files/assets/${assetId}/${rel.split(path.sep).join('/')}`, abs]);
+		}
+	}
+	return result;
+}
+
+export function buildManifest(data: ExportData, scope: ExportScope, exportedAt: string): Manifest {
+	return {
+		format: FORMAT_NAME,
+		formatVersion: FORMAT_VERSION,
+		appVersion: APP_VERSION,
+		exportedAt,
+		scope: { type: scope.type, includesSecrets: scope.type === 'instance' && scope.includeSecrets },
+		counts: Object.fromEntries(Object.entries(data).map(([k, rows]) => [k, rows.length]))
+	};
+}
+
+/**
+ * Writes the export zip to a temporary file and returns its path. The caller streams it to
+ * the browser and deletes it afterwards.
+ */
+export async function writeExportZip(
+	db: Db,
+	dataDir: string,
+	scope: ExportScope,
+	now = new Date()
+): Promise<string> {
+	const data = collectData(db, scope);
+	const manifest = buildManifest(data, scope, now.toISOString());
+	const tmpDir = path.join(dataDir, 'tmp');
+	fs.mkdirSync(tmpDir, { recursive: true });
+	const target = path.join(tmpDir, `export-${newId()}.zip`);
+	const out = fs.openSync(target, 'w');
+
+	await new Promise<void>((resolve, reject) => {
+		const zip = new Zip((err, chunk, final) => {
+			if (err) return reject(err);
+			fs.writeSync(out, chunk);
+			if (final) resolve();
+		});
+		const addJson = (name: string, value: unknown) => {
+			const entry = new ZipDeflate(name, { level: 6 });
+			zip.add(entry);
+			entry.push(strToU8(JSON.stringify(value, null, 1)), true);
+		};
+		addJson('manifest.json', manifest);
+		addJson('data.json', data);
+		// Files are stored as-is (photos and PDFs are already compressed), read in 1 MB pieces.
+		for (const [name, abs] of filesFor(
+			dataDir,
+			(data.assets ?? []).map((a) => a.id)
+		)) {
+			const entry = new ZipPassThrough(name);
+			zip.add(entry);
+			const fd = fs.openSync(abs, 'r');
+			const buffer = Buffer.alloc(1024 * 1024);
+			let read: number;
+			while ((read = fs.readSync(fd, buffer)) > 0) {
+				entry.push(new Uint8Array(buffer.subarray(0, read)), false);
+			}
+			entry.push(new Uint8Array(0), true);
+			fs.closeSync(fd);
+		}
+		zip.end();
+	}).finally(() => fs.closeSync(out));
+	return target;
+}

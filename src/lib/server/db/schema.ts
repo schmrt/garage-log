@@ -190,7 +190,8 @@ export const meterReadings = sqliteTable(
 		/** Set when the reading was entered on a service record; deleted along with it. */
 		serviceRecordId: text('service_record_id').references(() => serviceRecords.id, {
 			onDelete: 'cascade'
-		})
+		}),
+		importBatchId: text('import_batch_id')
 	},
 	(t) => [
 		index('meter_readings_meter_date_idx').on(t.meterId, t.date),
@@ -276,7 +277,9 @@ export const serviceRecords = sqliteTable(
 		shopName: text('shop_name').notNull().default(''),
 		notes: text('notes').notNull().default(''),
 		/** Space-separated lower-case tags, e.g. "winter diy". See src/lib/tags.ts. */
-		tags: text('tags').notNull().default('')
+		tags: text('tags').notNull().default(''),
+		/** Set when the record came from a spreadsheet import, so that import can be undone. */
+		importBatchId: text('import_batch_id')
 	},
 	(t) => [index('service_records_asset_date_idx').on(t.assetId, t.date)]
 );
@@ -329,7 +332,8 @@ export const expenses = sqliteTable(
 		serviceRecordId: text('service_record_id').references(() => serviceRecords.id, {
 			onDelete: 'cascade'
 		}),
-		tags: text('tags').notNull().default('')
+		tags: text('tags').notNull().default(''),
+		importBatchId: text('import_batch_id')
 	},
 	(t) => [
 		index('expenses_asset_date_idx').on(t.assetId, t.date),
@@ -462,3 +466,18 @@ export const notificationLog = sqliteTable(
 		index('notification_log_created_idx').on(t.createdAt)
 	]
 );
+
+// ---------------------------------------------------------------- Spreadsheet imports
+
+/** One spreadsheet import. Records it created carry its ID, so the whole import can be undone. */
+export const spreadsheetImports = sqliteTable('spreadsheet_imports', {
+	...standardColumns(),
+	userId: text('user_id')
+		.notNull()
+		.references(() => users.id, { onDelete: 'cascade' }),
+	fileName: text('file_name').notNull(),
+	kind: text('kind', { enum: ['service', 'expense', 'reading'] }).notNull(),
+	rowCount: integer('row_count').notNull(),
+	/** Set when undone; the row stays as a record of what happened. */
+	undoneAt: text('undone_at')
+});

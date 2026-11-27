@@ -3,9 +3,9 @@
 A self-hosted maintenance tracker for cars, motorcycles, bikes and other equipment. Built for
 one person, a household or a few friends on a home server, reached over Tailscale.
 
-**Status:** Phase 4 (notifications). Accounts, vehicles with photos, mileage, maintenance
-schedules, service history, expenses, files, reports, search, and Discord reminders. Sharing,
-export/import and backups arrive in Phase 5. See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
+**Status:** Phase 5 (sharing and portability). Accounts, vehicles with photos, mileage,
+maintenance schedules, service history, expenses, files, reports, search, Discord reminders,
+sharing, export/import, spreadsheet import and backups. Phase 6 (extras) is next. See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
 for the full plan and [CHANGELOG.md](CHANGELOG.md) for what is done.
 
 ## Install with Docker
@@ -41,6 +41,86 @@ Every setting is an environment variable. All are optional; see `.env.example` f
 | `BACKUP_RETENTION` | `7`      | How many backup copies to keep                                             |
 | `DATA_DIR`         | `/data`  | Where data is stored (set by Compose; change only when running without it) |
 | `PORT`             | `3000`   | Port the server listens on inside the container                            |
+
+## Accounts
+
+- The first account is the admin. The admin adds people from **Account → Manage users**, either
+  by making a single-use invite link (valid 7 days) or by creating the account directly.
+- Set `REGISTRATION=open` to let anyone who can reach the app sign up.
+- Every vehicle is private to its owner. The admin cannot see other people's vehicles.
+  Sharing with other users arrives in Phase 5.
+- Forgotten password: the admin sets a new one on that user's page.
+
+## Reminders (Discord)
+
+1. In Discord: Server Settings → Integrations → Webhooks → New Webhook → Copy Webhook URL.
+2. In Garage Log: Account → Notifications → add the URL, then press **Send test**.
+3. Each vehicle's **Reminders** tab chooses the channel and which reminders to send.
+
+The check runs every day at `NOTIFY_TIME` in the server's `TZ`, and again whenever mileage or a
+service is saved. You get one message when an item becomes due soon, one when it becomes
+overdue, then one every 7 days while it stays overdue. If mileage hasn't been updated for
+30 days, you get a nudge. Nothing is ever sent twice, even after a restart. Set `BASE_URL` to
+include a link to the vehicle. Failed deliveries are listed on the Notifications page and retried.
+
+## Upgrade
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+Database changes run automatically at startup. Before applying them, the app copies the
+database to `/data/backups/pre-migration-<time>.db`.
+
+## Back up and restore
+
+**From the app (admin):** Account → Backups → **Download full backup** gives one `.zip` with the
+database (a consistent snapshot, safe to take while the app runs) and every uploaded file. The
+same page can switch on a **nightly backup** at 03:00 into `/data/backups`, keeping the newest
+`BACKUP_RETENTION` copies. Before each upgrade the app also saves `pre-migration-….db` there.
+
+**Restore a backup** onto this or a fresh server:
+
+```bash
+docker compose stop
+docker run --rm -v garage-log_garage-log-data:/data -v "$PWD":/backup busybox \
+  sh -c "rm -rf /data/* && unzip -o /backup/garage-log-backup.zip -d /data && chown -R 1000:1000 /data"
+docker compose start
+```
+
+(Replace `garage-log-backup.zip` with your file. The volume name is `<folder name>_garage-log-data`;
+`docker volume ls` shows it.)
+
+**Without the app:** stop the container and copy the whole volume, for example:
+
+```bash
+docker compose stop
+docker run --rm -v garage-log_garage-log-data:/data -v "$PWD":/backup busybox tar czf /backup/garage-log-volume.tgz -C /data .
+docker compose start
+```
+
+## Moving data between instances
+
+Account → **Export and import**:
+
+- **Export** everything you own, one vehicle (its Settings tab), or, as admin, the whole
+  instance, as a `.zip`. Discord webhook URLs are only included if you choose "with secrets".
+- **Import** a `.zip` from another Garage Log: upload it, check the preview (new, updated,
+  unchanged), then choose **Merge** (default), **Import as a copy**, or, as admin, **Full restore**.
+  Nothing changes until you confirm. The format is described in
+  [docs/EXPORT_FORMAT.md](docs/EXPORT_FORMAT.md).
+- **Import from a spreadsheet** (.xlsx or .csv): service history, expenses or mileage readings.
+  The app guesses which column is which (and remembers your choices). It previews every row as
+  ready, already here, or invalid with a reason. Invalid rows download as a CSV to fix, and each
+  import can be undone. Templates are on the same page.
+
+## Sharing
+
+A vehicle's owner shares it from its **Settings** tab with another user, who **can view**
+(read-only) or **can edit** (log service, expenses, readings, files and change the schedule).
+Ownership can be handed to someone else from the same tab. The admin role does not grant access
+to other people's vehicles.
 
 ## Accounts
 

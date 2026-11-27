@@ -14,8 +14,9 @@ import http from 'node:http';
 process.env.PROTOCOL_HEADER = 'x-forwarded-proto';
 // ORIGIN would pin the app to one address, which is what we are avoiding.
 delete process.env.ORIGIN;
-// Leave room for 125 MB attachments (Phase 3) plus form overhead.
-process.env.BODY_SIZE_LIMIT ??= '130M';
+// No global body limit here: hooks.server.ts allows 130 MB per request (125 MB files plus form
+// overhead), except the import upload, which streams to disk and has its own, larger cap.
+process.env.BODY_SIZE_LIMIT = 'Infinity';
 
 const { handler } = await import('./build/handler.js');
 

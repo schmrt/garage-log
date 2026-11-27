@@ -2,6 +2,7 @@
      Sharing, notifications and export join this page in later phases. -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
 	import { APP_NAME } from '#lib/app-info.ts';
 	import { ASSET_TYPES, ASSET_TYPE_LABELS } from '#lib/asset-types.ts';
 	import HeroImage from '#lib/components/HeroImage.svelte';
@@ -229,6 +230,56 @@
 	</form>
 </section>
 
+<h2 class="panel-heading">Sharing</h2>
+<section class="panel">
+	{#each data.shares as s (s.userId)}
+		<div class="panel-row">
+			<span>{s.displayName} <span class="muted">@{s.username}</span></span>
+			<div class="button-row">
+				<form method="POST" action="?/share" use:enhance={keep}>
+					<input type="hidden" name="userId" value={s.userId} />
+					<select
+						name="role"
+						value={s.role}
+						aria-label="Access for {s.displayName}"
+						onchange={(e) => e.currentTarget.form?.requestSubmit()}
+					>
+						<option value="viewer">Can view</option>
+						<option value="editor">Can edit</option>
+					</select>
+				</form>
+				<form method="POST" action="?/unshare" use:enhance>
+					<input type="hidden" name="userId" value={s.userId} />
+					<button class="link-button danger-text" aria-label="Stop sharing with {s.displayName}">
+						Remove
+					</button>
+				</form>
+			</div>
+		</div>
+	{:else}
+		<div class="panel-row muted">Only you can see this vehicle.</div>
+	{/each}
+	{#if data.candidates.length > 0}
+		<form method="POST" action="?/share" class="panel-row add-share" use:enhance>
+			<select name="userId" required aria-label="Person to share with">
+				<option value="" disabled selected>Share with…</option>
+				{#each data.candidates as c (c.id)}<option value={c.id}>
+						{c.displayName} (@{c.username})
+					</option>{/each}
+			</select>
+			<select name="role" aria-label="Access">
+				<option value="viewer">Can view</option>
+				<option value="editor">Can edit</option>
+			</select>
+			<button class="button secondary">Share</button>
+		</form>
+	{/if}
+</section>
+<p class="hint">
+	Editors can log service, expenses, readings and files, and change the schedule. Viewers can see
+	everything and change nothing. Only you can change these settings.
+</p>
+
 <h2 class="panel-heading">Status</h2>
 <section class="panel padded">
 	<form method="POST" action="?/status" class="button-row" use:enhance>
@@ -243,6 +294,37 @@
 		Archived and sold vehicles keep all their history but leave the garage and stop sending
 		reminders.
 	</p>
+</section>
+
+{#if data.candidates.length > 0 || data.shares.length > 0}
+	<h2 class="panel-heading">Give to someone else</h2>
+	<section class="panel padded">
+		<form method="POST" action="?/transfer" class="form" use:enhance>
+			<label>
+				New owner
+				<select name="toUserId" required>
+					<option value="" disabled selected>Choose…</option>
+					{#each [...data.shares.map( (s) => ({ id: s.userId, displayName: s.displayName }) ), ...data.candidates] as u (u.id)}
+						<option value={u.id}>{u.displayName}</option>
+					{/each}
+				</select>
+				{#if errorFor('toUserId')}<span class="field-error">{errorFor('toUserId')}</span>{/if}
+			</label>
+			<label>
+				Type <strong>{a.name}</strong> to confirm
+				<input name="confirm" autocomplete="off" required />
+			</label>
+			<p class="hint">They become the owner. You keep edit access until they remove it.</p>
+			<div class="button-row"><button class="button danger">Transfer ownership</button></div>
+		</form>
+	</section>
+{/if}
+
+<h2 class="panel-heading">Export</h2>
+<section class="panel">
+	<a class="panel-row row-link" href={resolve(`/export?scope=asset&asset=${a.id}`)} download>
+		<span>Download everything about {a.name} (.zip)</span><span aria-hidden="true">↓</span>
+	</a>
 </section>
 
 <h2 class="panel-heading">Delete</h2>
@@ -327,6 +409,11 @@
 		flex: 1 1 12rem;
 		align-items: center;
 	}
+	.add-share {
+		display: grid;
+		grid-template-columns: 1fr auto auto;
+		gap: 0.5rem;
+	}
 	.add-meter {
 		display: grid;
 		grid-template-columns: 1fr auto auto;
@@ -334,6 +421,10 @@
 	}
 	.num {
 		font-variant-numeric: tabular-nums;
+	}
+	.row-link {
+		color: var(--text);
+		text-decoration: none;
 	}
 	.danger-text {
 		color: var(--status-overdue);

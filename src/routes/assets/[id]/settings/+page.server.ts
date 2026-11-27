@@ -17,6 +17,13 @@ import { getConfig } from '#lib/server/config.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { failFromError, field, parseForm } from '#lib/server/forms.ts';
 import { requireUser } from '#lib/server/guards.ts';
+import {
+	listShares,
+	shareAsset,
+	shareCandidates,
+	transferOwnership,
+	unshareAsset
+} from '#lib/server/sharing.ts';
 import { processHeroImage, removeHeroFiles, saveHeroFiles } from '#lib/server/images.ts';
 import {
 	addMeter,
@@ -34,7 +41,12 @@ function ownerAsset(locals: App.Locals, assetId: string) {
 }
 
 export const load: PageServerLoad = ({ params, locals }) => {
-	ownerAsset(locals, params.id);
+	const asset = ownerAsset(locals, params.id);
+	const db = getDb();
+	return {
+		shares: listShares(db, asset.id),
+		candidates: shareCandidates(db, asset.id, asset.ownerId)
+	};
 };
 
 /** A meter ID from the form, checked to belong to this asset. */
@@ -143,6 +155,52 @@ export const actions: Actions = {
 		if (!parsed.ok) return parsed.failure;
 		setAssetStatus(getDb(), params.id, parsed.data.status);
 		return { done: parsed.data.status === 'active' ? 'Back in the garage.' : 'Status updated.' };
+	},
+
+	share: async ({ request, params, locals }) => {
+		const asset = ownerAsset(locals, params.id);
+		const formData = await request.formData();
+		const parsed = parseForm(
+			z.object({ userId: z.string().min(1, 'Pick someone.'), role: z.enum(['viewer', 'editor']) }),
+			formData
+		);
+		if (!parsed.ok) return parsed.failure;
+		try {
+			shareAsset(getDb(), asset.id, asset.ownerId, parsed.data.userId, parsed.data.role);
+		} catch (e) {
+			return failFromError(e, formData);
+		}
+		return { done: 'Shared.' };
+	},
+
+	unshare: async ({ request, params, locals }) => {
+		const asset = ownerAsset(locals, params.id);
+		const parsed = parseForm(z.object({ userId: z.string() }), await request.formData());
+		if (!parsed.ok) return parsed.failure;
+		unshareAsset(getDb(), asset.id, parsed.data.userId);
+		return { done: 'No longer shared with them.' };
+	},
+
+	transfer: async ({ request, params, locals }) => {
+		const asset = ownerAsset(locals, params.id);
+		const formData = await request.formData();
+		const parsed = parseForm(
+			z.object({
+				toUserId: z.string().min(1, 'Pick someone.'),
+				confirm: z.string().refine((v) => v.trim() === asset.name, {
+					message: `Type the name exactly: ${asset.name}`
+				})
+			}),
+			formData
+		);
+		if (!parsed.ok) return parsed.failure;
+		try {
+			transferOwnership(getDb(), asset.id, asset.ownerId, parsed.data.toUserId);
+		} catch (e) {
+			return failFromError(e, formData);
+		}
+		// You are an editor now, so the owner-only Settings page is no longer yours.
+		redirect(303, `/assets/${asset.id}`);
 	},
 
 	delete: async ({ request, params, locals }) => {

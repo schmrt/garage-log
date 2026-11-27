@@ -5,9 +5,14 @@ import { getConfig } from '../config.ts';
 import { todayIn } from '../dates.ts';
 import { getDb } from '../db/index.ts';
 import { getSetting, setSetting } from '../settings.ts';
+import { writeNightlyBackup } from '../backup.ts';
 import { runNotificationCheck } from './check.ts';
 
 const LAST_RUN_KEY = 'notify_last_daily_run';
+export const NIGHTLY_BACKUP_KEY = 'nightly_backup';
+const BACKUP_LAST_RUN_KEY = 'nightly_backup_last_run';
+/** Local time of the optional nightly backup: a quiet hour, separate from reminders. */
+const BACKUP_TIME = '03:00';
 let timer: ReturnType<typeof setInterval> | undefined;
 let running = false;
 
@@ -36,6 +41,7 @@ export function dailyRunDue(
 
 async function tick(): Promise<void> {
 	if (running) return;
+	await backupTick();
 	const config = getConfig();
 	const db = getDb();
 	const now = new Date();
@@ -66,6 +72,42 @@ async function tick(): Promise<void> {
 		console.error('Reminder check failed:', e instanceof Error ? e.message : e);
 	} finally {
 		running = false;
+	}
+}
+
+let backingUp = false;
+
+/** The optional nightly backup, using the same "after the time, once a day" rule as reminders. */
+async function backupTick(): Promise<void> {
+	const config = getConfig();
+	const db = getDb();
+	if (backingUp || getSetting(db, NIGHTLY_BACKUP_KEY) !== 'on') return;
+	const now = new Date();
+	const today = todayIn(config.timeZone, now);
+	if (
+		!dailyRunDue(
+			getSetting(db, BACKUP_LAST_RUN_KEY),
+			today,
+			localTime(config.timeZone, now),
+			BACKUP_TIME
+		)
+	)
+		return;
+	backingUp = true;
+	try {
+		setSetting(db, BACKUP_LAST_RUN_KEY, today);
+		const file = await writeNightlyBackup(
+			db,
+			config.dataDir,
+			config.backupDir,
+			today,
+			config.backupRetention
+		);
+		console.log(`Nightly backup written: ${file}`);
+	} catch (e) {
+		console.error('Nightly backup failed:', e instanceof Error ? e.message : e);
+	} finally {
+		backingUp = false;
 	}
 }
 

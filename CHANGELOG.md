@@ -3,7 +3,26 @@
 All notable changes are listed here. Versions match the Git tags and the version
 recorded in export files.
 
-## 0.5.0 — Phase 4: Notifications (unreleased)
+## 0.6.0 — Phase 5: Sharing and portability (unreleased)
+
+- Share a vehicle with other users as viewer or editor, change or remove access, and transfer
+  ownership (the previous owner keeps edit access).
+- Export as a .zip (manifest, data and files): one vehicle, everything you own, or the whole
+  instance (admin), with webhook URLs only when asked. Format documented in docs/EXPORT_FORMAT.md.
+- Import with full validation and a preview (new / updated / unchanged per table), then merge
+  (newer copy wins), import as a copy (new IDs), or full restore (admin). One transaction; a
+  failure changes nothing and names the bad record. Large files stream to disk.
+- Spreadsheet import (.xlsx, .csv) for service history, expenses and readings: guessed and
+  remembered column mapping, tolerant dates (asks when day/month is ambiguous), money and
+  mileage parsing, preview with ready / already here / invalid rows, invalid rows as CSV,
+  duplicate detection on re-import, matching work to schedule items, templates, and undo.
+- Backups: download a full backup (database snapshot plus uploads), optional nightly backups
+  in /data/backups keeping BACKUP_RETENTION copies, and README restore steps.
+- Tests: an automatic check that a viewer (and a stranger) can change nothing through any
+  vehicle or file route; the export → import → export round trip; backup restore; sharing.
+- Requests are limited to 130 MB each (except the streaming import upload).
+
+## 0.5.0 — Phase 4: Notifications
 
 - Discord notification channels: add a webhook, send a test, choose a default, delete. Webhook
   URLs are shown only by their last four characters and never logged.
