@@ -1,0 +1,30 @@
+// Everything that must happen once before the server answers its first request:
+// read config, open the database, back it up if needed, and run migrations.
+
+import path from 'node:path';
+import { getConfig } from './config.ts';
+import { openDatabase, setSharedConnection } from './db/index.ts';
+import { runMigrations } from './db/migrate.ts';
+import { recordStartup } from './instance.ts';
+
+/** Migration SQL files live in /drizzle at the project root (copied into the Docker image). */
+const MIGRATIONS_FOLDER = path.resolve('drizzle');
+
+export function startup(): void {
+	const config = getConfig();
+	const connection = openDatabase(config.databaseFile);
+
+	const result = runMigrations(connection, {
+		migrationsFolder: MIGRATIONS_FOLDER,
+		backupDir: config.backupDir,
+		keepBackups: config.backupRetention
+	});
+	if (result.backupFile) console.log(`Backed up database before migrating: ${result.backupFile}`);
+	if (result.applied > 0) console.log(`Applied ${result.applied} database migration(s).`);
+
+	setSharedConnection(connection);
+	const info = recordStartup(connection.db);
+	console.log(
+		`Started (start #${info.startCount}). Data: ${config.dataDir}. Time zone: ${config.timeZone}.`
+	);
+}

@@ -1,0 +1,97 @@
+/* Global styles: colour tokens for light and dark themes, base typography, and the
+   grouped-panel pattern used across the app. Component styles live in their .svelte files. */
+
+/* light-dark(a, b) picks `a` or `b` from the current color-scheme, so each colour is
+   defined once. data-theme="auto" follows the device; light/dark force one scheme. */
+:root {
+	color-scheme: light dark;
+
+	--page: light-dark(#f2f2f7, #000000);
+	--panel: light-dark(#ffffff, #1c1c1e);
+	--text: light-dark(#1c1c1e, #f2f2f7);
+	--text-muted: light-dark(#6c6c70, #98989f);
+	--hairline: light-dark(#d1d1d6, #38383a);
+	/* The single accent colour, reserved for actions and links. */
+	--action: light-dark(#0a64d6, #3b8eff);
+	--action-text: #ffffff;
+
+	/* Status colours, used for text and thin progress bars only (no pills or badges). */
+	--status-ok: light-dark(#1f7a3a, #4cc26b);
+	--status-soon: light-dark(#a35a00, #ffad33);
+	--status-overdue: light-dark(#c4271c, #ff5c50);
+
+	--font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	/* Display face for titles is still an open choice (see docs/DECISIONS.md). */
+	--font-display: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+	--font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+	--radius: 12px;
+	--tap: 44px; /* Minimum tap target size on phones. */
+}
+
+:root[data-theme='light'] {
+	color-scheme: light;
+}
+:root[data-theme='dark'] {
+	color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--page);
+	color: var(--text);
+	font-family: var(--font-body);
+	font-size: 17px;
+	line-height: 1.4;
+	-webkit-text-size-adjust: 100%;
+}
+
+h1,
+h2,
+h3 {
+	font-family: var(--font-display);
+	font-weight: 600;
+	line-height: 1.2;
+	margin: 0 0 0.5rem;
+}
+
+a {
+	color: var(--action);
+}
+
+/* Grouped panel: a white card of rows separated by hairlines, like a settings screen. */
+.panel {
+	background: var(--panel);
+	border-radius: var(--radius);
+	overflow: hidden;
+	margin: 0 0 1.5rem;
+}
+.panel-row {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 1rem;
+	min-height: var(--tap);
+	padding: 0.65rem 1rem;
+}
+.panel-row + .panel-row {
+	border-top: 0.5px solid var(--hairline);
+}
+.panel-heading {
+	font-size: 0.8rem;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--text-muted);
+	margin: 0 1rem 0.4rem;
+	font-family: var(--font-body);
+	font-weight: 500;
+}
+.muted {
+	color: var(--text-muted);
+}

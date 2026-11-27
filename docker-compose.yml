@@ -1,0 +1,23 @@
+# Runs Garage Log with Docker Compose: `docker compose up -d --build`.
+# Works with no .env file; copy .env.example to .env to change settings.
+
+services:
+  garage-log:
+    build: .
+    image: garage-log:local
+    restart: unless-stopped
+    ports:
+      # Host port (left) can be changed with GARAGE_LOG_PORT in .env; the container always uses 3000.
+      - '${GARAGE_LOG_PORT:-3000}:3000'
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATA_DIR: /data
+      PORT: '3000'
+    volumes:
+      # Everything the app stores (database, uploads, backups) lives in this one volume.
+      - garage-log-data:/data
+
+volumes:
+  garage-log-data:

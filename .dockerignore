@@ -1,0 +1,14 @@
+# Files Docker leaves out of the build context: local installs, build output,
+# local data and secrets. Keeps builds fast and stops .env leaking into the image.
+node_modules
+build
+.svelte-kit
+data
+tmp-data
+.env
+.env.*
+!.env.example
+.git
+.github
+.vscode
+*.log
