@@ -26,3 +26,8 @@ data
 
 # Throwaway local test logins (generated, never commit)
 tests/fixtures/dev-accounts.json
+
+# Browser test output and throwaway data
+.e2e-data
+test-results
+playwright-report

@@ -3,8 +3,8 @@
 A self-hosted maintenance tracker for cars, motorcycles, bikes and other equipment. Built for
 one person, a household or a few friends on a home server, reached over Tailscale.
 
-**Status:** Phase 1 (accounts and garage). You can create accounts, add vehicles with photos,
-and track mileage. Maintenance schedules arrive in Phase 2. See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
+**Status:** Phase 2 (maintenance). You can create accounts, add vehicles with photos, track
+mileage, schedule maintenance and log service. Expenses and files arrive in Phase 3. See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
 for the full plan and [CHANGELOG.md](CHANGELOG.md) for what is done.
 
 ## Install with Docker
@@ -125,6 +125,7 @@ npm run dev
 | --------------------- | -------------------------------------------------------------- |
 | `npm run dev`         | Dev server with live reload on http://localhost:5173           |
 | `npm test`            | Unit tests                                                     |
+| `npm run test:e2e`    | Browser tests (builds the app and runs it on port 4173)        |
 | `npm run check`       | Type-check                                                     |
 | `npm run lint`        | Formatting and lint checks (`npm run format` fixes formatting) |
 | `npm run build`       | Production build into `build/`                                 |
@@ -137,6 +138,13 @@ setup screen. The HEIC photo test runs only when you point it at an iPhone photo
 
 ```bash
 HEIC_SAMPLE=~/Pictures/some-photo.heic npm test
+```
+
+The browser tests need Chromium. Either run `npx playwright install chromium` once, or point
+them at an installed one:
+
+```bash
+CHROMIUM_PATH=/usr/bin/chromium npm run test:e2e
 ```
 
 Project layout:

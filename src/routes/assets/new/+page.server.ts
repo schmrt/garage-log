@@ -7,6 +7,8 @@ import { today } from '#lib/server/dates.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { parseForm } from '#lib/server/forms.ts';
 import { requireUser } from '#lib/server/guards.ts';
+import { listMeters } from '#lib/server/meters.ts';
+import { starterOffer } from '#lib/server/schedule.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals }) => {
@@ -19,7 +21,12 @@ export const actions: Actions = {
 		const user = requireUser(locals);
 		const parsed = parseForm(newAssetSchema, await request.formData());
 		if (!parsed.ok) return parsed.failure;
-		const asset = createAsset(getDb(), user.id, parsed.data, today());
+		const db = getDb();
+		const asset = createAsset(db, user.id, parsed.data, today());
+		// Offer the starter schedule straight away when there is one for this type.
+		if (starterOffer(asset.type, listMeters(db, asset.id)).length > 0) {
+			redirect(303, `/assets/${asset.id}/schedule/starter?new`);
+		}
 		redirect(303, `/assets/${asset.id}`);
 	}
 };

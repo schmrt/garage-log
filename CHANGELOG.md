@@ -3,7 +3,26 @@
 All notable changes are listed here. Versions match the Git tags and the version
 recorded in export files.
 
-## 0.2.0 — Phase 1: Accounts and garage (unreleased)
+## 0.3.0 — Phase 2: Maintenance (unreleased)
+
+- Maintenance schedule items due by distance/hours, by time, or both (whichever comes first),
+  plus one-off items with a single due date or reading.
+- Status for every item: OK, due soon (inside the reminder lead) or overdue, with what remains
+  ("312 mi or 18 days left"), a progress bar, and an estimated date from recent use.
+- Starter schedules for cars, trucks, motorcycles and bikes, offered after adding a vehicle,
+  reviewed and edited before saving, converted to km where needed.
+- Service records with date, readings, who did the work, notes, and line items that complete
+  scheduled items or describe other work, each typed as service, repair or upgrade. Records can
+  be back-dated, edited and deleted; the schedule recalculates from what remains.
+- "Mark done" opens a service record pre-filled with the item and its parts. Skip restarts the
+  interval without a service; snooze delays one occurrence by days or distance.
+- Asset Overview now shows upcoming maintenance by urgency and recent service. New Schedule and
+  History tabs. Garage cards show each vehicle's most urgent item.
+- Tests: table-driven due-logic tests (mileage only, time only, both, never done, snooze, skip,
+  back-dated service, edited history, leads, one-offs, estimates), database tests for schedules
+  and service records, and browser tests for the main flows.
+
+## 0.2.0 — Phase 1: Accounts and garage
 
 - First-run setup screen that creates the admin account, then closes for good.
 - Login and logout with server-side sessions (30 days, extended while in use), Argon2id

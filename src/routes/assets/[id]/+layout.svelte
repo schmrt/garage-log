@@ -7,8 +7,19 @@
 
 	let { data, children }: LayoutProps = $props();
 
+	const overview = $derived(resolve('/assets/[id]', { id: data.asset.id }));
+	function isCurrent(href: string): boolean {
+		const path = page.url.pathname;
+		if (href === overview) return path === overview;
+		// Service records belong under History.
+		if (href.endsWith('/history') && path.includes('/service/')) return true;
+		return path === href || path.startsWith(`${href}/`);
+	}
+
 	const tabs = $derived([
 		{ label: 'Overview', href: resolve('/assets/[id]', { id: data.asset.id }) },
+		{ label: 'Schedule', href: resolve('/assets/[id]/schedule', { id: data.asset.id }) },
+		{ label: 'History', href: resolve('/assets/[id]/history', { id: data.asset.id }) },
 		{ label: 'Readings', href: resolve('/assets/[id]/readings', { id: data.asset.id }) },
 		// Settings changes details, photo, meters and status, which only the owner may do.
 		...(data.role === 'owner'
@@ -21,7 +32,8 @@
 
 <nav class="tabs" aria-label="Asset sections">
 	{#each tabs as tab (tab.href)}
-		<a href={tab.href} aria-current={page.url.pathname === tab.href ? 'page' : undefined}>
+		<!-- A tab stays highlighted on its sub-pages, e.g. Schedule on a schedule item. -->
+		<a href={tab.href} aria-current={isCurrent(tab.href) ? 'page' : undefined}>
 			{tab.label}
 		</a>
 	{/each}

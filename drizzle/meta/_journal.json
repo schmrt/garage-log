@@ -15,6 +15,13 @@
 			"when": 1795749644472,
 			"tag": "0001_accounts_assets_meters",
 			"breakpoints": true
+		},
+		{
+			"idx": 2,
+			"version": "6",
+			"when": 1795751931923,
+			"tag": "0002_maintenance",
+			"breakpoints": true
 		}
 	]
 }

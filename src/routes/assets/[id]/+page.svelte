@@ -1,12 +1,14 @@
 <!-- Asset Overview: hero image, name, year/make/model, the odometer with a one-tap update,
-     other meters, and the latest readings. -->
+     upcoming maintenance by urgency, recent service, and other meters. -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { APP_NAME } from '#lib/app-info.ts';
 	import HeroImage from '#lib/components/HeroImage.svelte';
 	import Odometer from '#lib/components/Odometer.svelte';
 	import UpdateMileage from '#lib/components/UpdateMileage.svelte';
-	import { formatDate, formatMeter, UNIT_SHORT } from '#lib/format.ts';
+	import DueRow from '#lib/components/DueRow.svelte';
+	import ServiceList from '#lib/components/ServiceList.svelte';
+	import { formatMeter, UNIT_SHORT } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -17,9 +19,13 @@
 		[data.asset.year, data.asset.make, data.asset.model].filter(Boolean).join(' ')
 	);
 	const canEdit = $derived(data.role === 'owner' || data.role === 'editor');
-	const datePref = $derived(data.user?.prefDateFormat ?? 'auto');
 
 	let message = $state<{ text: string; warning: boolean } | null>(null);
+	let showAll = $state(false);
+	const UPCOMING_LIMIT = 6;
+	const upcomingShown = $derived(showAll ? data.upcoming : data.upcoming.slice(0, UPCOMING_LIMIT));
+	const doneHref = (itemId: string) =>
+		`${resolve('/assets/[id]/service/new', { id: data.asset.id })}?items=${itemId}`;
 </script>
 
 <svelte:head><title>{data.asset.name} · {APP_NAME}</title></svelte:head>
@@ -58,6 +64,59 @@
 	{/if}
 </header>
 
+<h2 class="panel-heading">Upcoming maintenance</h2>
+<section class="panel">
+	{#each upcomingShown as { item, due, meter } (item.id)}
+		<DueRow
+			name={item.name}
+			{due}
+			unit={meter?.unit ?? null}
+			locale={data.locale}
+			href={resolve('/assets/[id]/schedule/[itemId]', { id: data.asset.id, itemId: item.id })}
+		>
+			{#snippet actions()}
+				<!-- doneHref() uses resolve() and adds ?items=. -->
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+				{#if canEdit}<a class="link-button" href={doneHref(item.id)}>Mark done</a>{/if}
+			{/snippet}
+		</DueRow>
+	{:else}
+		<div class="panel-row muted">
+			{data.hasSchedule ? 'Nothing coming up.' : 'No maintenance scheduled yet.'}
+		</div>
+	{/each}
+	{#if data.upcoming.length > UPCOMING_LIMIT && !showAll}
+		<button class="panel-row more link-button" onclick={() => (showAll = true)}>
+			Show all {data.upcoming.length}
+		</button>
+	{/if}
+	<a class="panel-row more" href={resolve('/assets/[id]/schedule', { id: data.asset.id })}>
+		{data.hasSchedule ? 'Schedule' : 'Set up a schedule'} <span aria-hidden="true">›</span>
+	</a>
+</section>
+
+<h2 class="panel-heading">Recent service</h2>
+<section class="panel">
+	{#if data.recentService.length === 0}
+		<div class="panel-row muted">No service logged yet.</div>
+	{:else}
+		<ServiceList
+			assetId={data.asset.id}
+			records={data.recentService}
+			datePref={data.user?.prefDateFormat ?? 'auto'}
+			locale={data.locale}
+		/>
+	{/if}
+	{#if canEdit}
+		<a class="panel-row more" href={resolve('/assets/[id]/service/new', { id: data.asset.id })}>
+			Log service <span aria-hidden="true">›</span>
+		</a>
+	{/if}
+	<a class="panel-row more" href={resolve('/assets/[id]/history', { id: data.asset.id })}>
+		Full history <span aria-hidden="true">›</span>
+	</a>
+</section>
+
 {#if others.length > 0}
 	<h2 class="panel-heading">Other meters</h2>
 	<section class="panel">
@@ -73,27 +132,6 @@
 		{/each}
 	</section>
 {/if}
-
-<h2 class="panel-heading">Recent readings</h2>
-<section class="panel">
-	{#each data.recentReadings as reading (reading.id)}
-		<div class="panel-row">
-			<span>{formatDate(reading.date, datePref, data.locale)}</span>
-			<span class="num">
-				{formatMeter(reading.value, data.locale)}
-				{UNIT_SHORT[reading.unit]}
-				{#if data.meters.length > 1}<span class="muted">· {reading.meterName}</span>{/if}
-			</span>
-		</div>
-	{:else}
-		<div class="panel-row muted">No readings yet.</div>
-	{/each}
-	<a class="panel-row more" href={resolve('/assets/[id]/readings', { id: data.asset.id })}>
-		All readings <span aria-hidden="true">›</span>
-	</a>
-</section>
-
-<p class="hint">Maintenance schedules, service history and costs arrive in the next phases.</p>
 
 <style>
 	.asset-header {
@@ -142,5 +180,12 @@
 	.more {
 		color: var(--action);
 		text-decoration: none;
+		width: 100%;
+		border-top: 0.5px solid var(--hairline);
+	}
+	/* The "Show all" button needs the same padding as the link rows. */
+	button.more {
+		padding: 0.65rem 1rem;
+		text-align: left;
 	}
 </style>

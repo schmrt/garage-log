@@ -1,11 +1,12 @@
-// Asset Overview: the landing page for one vehicle. In Phase 1 it shows the header,
-// meters and recent readings; maintenance, service and costs join it in later phases.
+// Asset Overview: the landing page for one vehicle. What is it, what does it need next,
+// and what was done recently. Costs join it in Phase 3.
 
 import { requireAsset } from '#lib/server/access.ts';
 import { today } from '#lib/server/dates.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { requireUser } from '#lib/server/guards.ts';
-import { listReadings } from '#lib/server/meters.ts';
+import { listScheduleWithDue } from '#lib/server/schedule.ts';
+import { listServiceRecords } from '#lib/server/service.ts';
 import { saveReadingFromForm } from '#lib/server/reading-form.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -14,9 +15,12 @@ export const load: PageServerLoad = ({ params, locals }) => {
 	const db = getDb();
 	// Page and layout loads run at the same time, so each checks access itself.
 	requireAsset(db, user.id, params.id, 'viewer');
+	const schedule = listScheduleWithDue(db, params.id, today());
 	return {
 		today: today(),
-		recentReadings: listReadings(db, params.id, 5)
+		upcoming: schedule.filter((x) => x.due.state !== 'done'),
+		hasSchedule: schedule.length > 0,
+		recentService: listServiceRecords(db, params.id, 5)
 	};
 };
 

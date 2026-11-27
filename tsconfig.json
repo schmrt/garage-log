@@ -6,7 +6,9 @@
 	},
 	"include": [
 		"src",
+		"tests",
 		"vite.config.ts",
+		"playwright.config.ts",
 		"drizzle.config.ts",
 		"eslint.config.js",
 		"prettier.config.js"

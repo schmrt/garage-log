@@ -1,5 +1,5 @@
-# Continuous integration: on every push and pull request, lint, type-check, test,
-# build the app, and build the Docker image for amd64 and arm64.
+# Continuous integration: on every push and pull request, lint, type-check, unit tests,
+# browser tests, build the app, and build the Docker image for amd64 and arm64.
 
 name: CI
 
@@ -21,6 +21,24 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --ignore-scripts
+      # Playwright's own Chromium plus the system libraries it needs.
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-traces
+          path: test-results/
 
   docker:
     runs-on: ubuntu-latest

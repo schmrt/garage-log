@@ -4,6 +4,12 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, real, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core';
 import { ASSET_STATUSES, ASSET_TYPES, METER_UNITS } from '../../asset-types.ts';
+import {
+	SCHEDULE_CATEGORIES,
+	SCHEDULE_EVENT_KINDS,
+	SERVICE_TYPES,
+	TIME_UNITS
+} from '../../schedule-types.ts';
 import { newId, nowUtc } from '../ids.ts';
 
 // Every table gets these three columns (see Rules in docs/REQUIREMENTS.md).
@@ -180,10 +186,115 @@ export const meterReadings = sqliteTable(
 		date: text('date').notNull(),
 		value: real('value').notNull(),
 		source: text('source', { enum: READING_SOURCES }).notNull().default('manual'),
-		note: text('note').notNull().default('')
+		note: text('note').notNull().default(''),
+		/** Set when the reading was entered on a service record; deleted along with it. */
+		serviceRecordId: text('service_record_id').references(() => serviceRecords.id, {
+			onDelete: 'cascade'
+		})
 	},
 	(t) => [
 		index('meter_readings_meter_date_idx').on(t.meterId, t.date),
 		check('meter_readings_value_not_negative', sql`${t.value} >= 0`)
+	]
+);
+
+// ---------------------------------------------------------------- Maintenance
+
+/**
+ * One recurring or one-off maintenance task, due by meter, by time, or both
+ * (whichever comes first). When it was last done is worked out from the baseline
+ * below plus the service history and skips, never stored, so editing history
+ * always recalculates the schedule.
+ */
+export const scheduleItems = sqliteTable(
+	'schedule_items',
+	{
+		...standardColumns(),
+		assetId: text('asset_id')
+			.notNull()
+			.references(() => assets.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		category: text('category', { enum: SCHEDULE_CATEGORIES }).notNull().default('other'),
+		/** Which meter the distance/hours interval is measured on. Null for time-only items. */
+		meterId: text('meter_id').references(() => meters.id, { onDelete: 'set null' }),
+		/** Recurring: every N units of the meter (in the meter's own unit). */
+		meterInterval: real('meter_interval'),
+		/** Recurring: every N days or months. */
+		timeInterval: integer('time_interval'),
+		timeUnit: text('time_unit', { enum: TIME_UNITS }).notNull().default('months'),
+		/** One-off items have a single due point and do not repeat. */
+		oneOff: integer('one_off', { mode: 'boolean' }).notNull().default(false),
+		dueDate: text('due_date'),
+		dueMeter: real('due_meter'),
+		/** Reminder lead overrides; null means the default (10% of the interval, capped). */
+		leadMeter: real('lead_meter'),
+		leadDays: integer('lead_days'),
+		/** When counting starts: the "last done" the user entered, or the day the item was created. */
+		baselineDate: text('baseline_date').notNull(),
+		baselineMeter: real('baseline_meter'),
+		notes: text('notes').notNull().default(''),
+		/** Pre-fills the service record, e.g. "5.7 qt 0W-20, filter 04152-YZZA1". */
+		partsSpec: text('parts_spec').notNull().default(''),
+		active: integer('active', { mode: 'boolean' }).notNull().default(true)
+	},
+	(t) => [index('schedule_items_asset_idx').on(t.assetId)]
+);
+
+/** Skips and snoozes. A skip restarts the interval without a service; a snooze delays one occurrence. */
+export const scheduleEvents = sqliteTable(
+	'schedule_events',
+	{
+		...standardColumns(),
+		scheduleItemId: text('schedule_item_id')
+			.notNull()
+			.references(() => scheduleItems.id, { onDelete: 'cascade' }),
+		kind: text('kind', { enum: SCHEDULE_EVENT_KINDS }).notNull(),
+		date: text('date').notNull(),
+		/** Meter value on that day (for skips, the new starting point). */
+		meterValue: real('meter_value'),
+		snoozeDays: integer('snooze_days'),
+		snoozeMeter: real('snooze_meter')
+	},
+	(t) => [index('schedule_events_item_idx').on(t.scheduleItemId)]
+);
+
+/** One maintenance visit or session. Its cost becomes an expense in Phase 3. */
+export const serviceRecords = sqliteTable(
+	'service_records',
+	{
+		...standardColumns(),
+		assetId: text('asset_id')
+			.notNull()
+			.references(() => assets.id, { onDelete: 'cascade' }),
+		/** Plain calendar date, "YYYY-MM-DD"; may be back-dated. */
+		date: text('date').notNull(),
+		performedBy: text('performed_by', { enum: ['self', 'shop'] })
+			.notNull()
+			.default('self'),
+		shopName: text('shop_name').notNull().default(''),
+		notes: text('notes').notNull().default('')
+	},
+	(t) => [index('service_records_asset_date_idx').on(t.assetId, t.date)]
+);
+
+/** One task done during a service: completes a schedule item, or is free text (unplanned work). */
+export const serviceLineItems = sqliteTable(
+	'service_line_items',
+	{
+		...standardColumns(),
+		serviceRecordId: text('service_record_id')
+			.notNull()
+			.references(() => serviceRecords.id, { onDelete: 'cascade' }),
+		scheduleItemId: text('schedule_item_id').references(() => scheduleItems.id, {
+			onDelete: 'set null'
+		}),
+		description: text('description').notNull(),
+		type: text('type', { enum: SERVICE_TYPES }).notNull().default('service'),
+		parts: text('parts').notNull().default(''),
+		position: integer('position').notNull().default(0)
+	},
+	(t) => [
+		index('service_line_items_record_idx').on(t.serviceRecordId),
+		index('service_line_items_schedule_idx').on(t.scheduleItemId)
 	]
 );

@@ -32,6 +32,8 @@ Choices made where the spec is silent are in [docs/DECISIONS.md](docs/DECISIONS.
   service/expense dates are plain `YYYY-MM-DD` strings.
 - Meter values are stored in the unit the user chose and never converted in storage.
 - Configuration comes only from environment variables, read in `src/lib/server/config.ts`.
+- All due-date decisions go through `src/lib/due.ts` (pure). Never store "last done"; it is
+  derived from the baseline, service history and skips.
 - Never log passwords, tokens or webhook URLs.
 - Imports use the `#lib/...` alias with the file extension, e.g. `#lib/server/db/index.ts`.
 
@@ -39,6 +41,7 @@ Choices made where the spec is silent are in [docs/DECISIONS.md](docs/DECISIONS.
 
 - `npm run dev` — dev server on http://localhost:5173
 - `npm test` — unit tests (Vitest)
+- `npm run test:e2e` — browser tests (Playwright; set `CHROMIUM_PATH=/usr/bin/chromium` locally)
 - `npm run check` — type-check
 - `npm run lint` — Prettier + ESLint
 - `npm run db:generate` — create a migration after editing `src/lib/server/db/schema.ts`

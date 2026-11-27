@@ -5,6 +5,7 @@
 	import { resolve } from '$app/paths';
 	import { APP_NAME } from '#lib/app-info.ts';
 	import HeroImage from '#lib/components/HeroImage.svelte';
+	import { STATE_LABELS } from '#lib/due-format.ts';
 	import { formatMeter, UNIT_SHORT } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
@@ -107,6 +108,12 @@
 							{#if card.asset.status === 'sold'}· Sold{:else if card.asset.status === 'archived'}·
 								Archived{/if}
 						</div>
+						{#if card.status}
+							<div class="card-status">
+								<span class="status-{card.status.state}">{STATE_LABELS[card.status.state]}</span>
+								· {card.status.itemName}
+							</div>
+						{/if}
 					</div>
 				</a>
 				{#if arranging}
@@ -207,6 +214,14 @@
 		color: var(--text-muted);
 		font-size: 0.9rem;
 		font-variant-numeric: tabular-nums;
+	}
+	.card-status {
+		font-size: 0.9rem;
+		margin-top: 0.15rem;
+		color: var(--text-muted);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.move {
 		display: flex;

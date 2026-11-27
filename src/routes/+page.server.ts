@@ -1,9 +1,11 @@
 // Garage (home screen): a card for every asset the user owns or has been shared,
-// in the order the user arranged. Archived and sold assets sit behind a filter.
+// in the order the user arranged (never by urgency), each with its most urgent item.
 
 import { z } from 'zod';
 import { listGarage, moveInGarage, setGarageOrder } from '#lib/server/assets.ts';
+import { today } from '#lib/server/dates.ts';
 import { getDb } from '#lib/server/db/index.ts';
+import { assetStatus } from '#lib/server/schedule.ts';
 import { parseForm } from '#lib/server/forms.ts';
 import { requireUser } from '#lib/server/guards.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -11,7 +13,14 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = ({ locals, url }) => {
 	const user = requireUser(locals);
 	const show = url.searchParams.get('show') === 'inactive' ? 'inactive' : 'active';
-	return { show, cards: listGarage(getDb(), user.id, { show }) } as const;
+	const db = getDb();
+	const day = today();
+	const cards = listGarage(db, user.id, { show }).map((card) => ({
+		...card,
+		// Archived and sold assets send no reminders, so they show no status.
+		status: card.asset.status === 'active' ? assetStatus(db, card.asset.id, day) : null
+	}));
+	return { show, cards } as const;
 };
 
 /** The IDs of the user's active cards in their current order. */

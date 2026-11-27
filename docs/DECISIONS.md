@@ -61,3 +61,24 @@ Newest at the bottom of each section.
 
 - **sharp.** Resizes and re-encodes photos and drops all metadata, including GPS. Prebuilt for linux amd64 and arm64, so nothing is compiled.
 - **heic-decode** (libheif in WebAssembly). sharp's prebuilt build cannot decode iPhone HEIC because the HEVC codec is left out for licensing reasons. This decodes HEIC with no system libraries, on both architectures. Tested inside the Docker image on amd64 and arm64 with a real iPhone photo.
+
+## Phase 2: maintenance
+
+- **"Last done" is never stored. It is worked out from the history every time.** An item keeps a baseline (the last-done date and reading the user entered, or the day it was created). The due logic then takes the latest of that baseline, every service line linked to the item, and every skip. Editing, back-dating or deleting a service therefore always recalculates the schedule with no extra code.
+- **Skips and snoozes are rows in `schedule_events`.** A skip restarts the interval at that day's reading. A snooze adds days and/or distance to the current occurrence only. Snoozes made before the most recent service or skip are ignored, and several snoozes add up.
+- **One due-logic module, `src/lib/due.ts`, pure (no database, no clock).** `src/lib/server/schedule.ts` gathers the history and calls it. The garage cards, Overview and Schedule pages use it now; reminders will in Phase 4.
+- **Default reminder lead for hours meters: 10% capped at 25 hours.** The spec gives caps only for miles, kilometres and days. 25 h fits the template's 50 h and 200 h intervals (5 h and 20 h leads).
+- **One-off items:** due by a date and/or a reading. Default lead is 30 days, or the distance/hours cap. Any service or skip after the item was created marks it done.
+- **"Due" means at or past the due point; "due soon" means within the lead.** Exactly on the due date counts as overdue, as the spec says.
+- **Meter value for a service without a reading** is the latest reading on or before that day.
+- **Urgency order:** overdue, then due soon, then OK. Within each, the item furthest through its interval comes first, and ties go to the soonest due or estimated date. A freshly set-up schedule therefore shows the oil change before brake fluid.
+- **Estimated date:** the meter's average use per day since the last reading on or before 90 days ago. No estimate beyond ten years, or when the meter has not moved.
+- **Starter schedule:** shown after adding a vehicle when its type has a template. All kept items count from today ("never / unknown"); each item's last-done date can be edited afterwards. Templates are in miles and are converted to tidy kilometre figures for km meters (5,000 mi → 8,000 km). If a kept item needs an hours meter and there is none, one is added ("Ride hours" for bikes) with a starting value the user enters.
+- **Service form:** scheduled items are checkboxes, with ticked ones listed first and parts pre-filled from the item. "Other work" rows are free text. Each line has a type (service, repair, upgrade). Each meter's reading is pre-filled with its current value. Readings saved on a service are linked to it and deleted with it.
+- **Service costs and attachments wait for Phase 3** (expenses and files), so the cost is never stored twice.
+- **Editors and owners change schedules and log service; viewers only read.**
+- **Migration `0002_maintenance.sql` was edited by hand** to add `ON DELETE CASCADE` to the new `meter_readings.service_record_id` column. drizzle-kit leaves it out for added SQLite columns.
+
+### New dev dependency
+
+- **@playwright/test.** The browser tests the spec asks for (setup, add vehicle, due status, log service, update mileage), run against a production build on a phone-sized screen. Locally it can use an installed Chromium (`CHROMIUM_PATH=/usr/bin/chromium`), because Playwright does not ship browsers for every Linux distribution. CI installs Playwright's own Chromium.
