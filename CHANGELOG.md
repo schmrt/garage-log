@@ -1,9 +1,10 @@
 # Changelog
 
 All notable changes are listed here. Versions match the Git tags and the version
-recorded in export files.
+recorded in export files. 0.8.0 is the first published release; earlier versions were
+development milestones and were not tagged.
 
-## 0.8.0 — Phase 6b: Extras, second half (unreleased)
+## 0.8.0 — Phase 6b: Extras, second half (2026-11-28)
 
 - Projects board per vehicle: customizable columns (add, rename, reorder, delete, choose the
   done column, save as your default), cards with Markdown notes, type, priority, target date,
@@ -25,7 +26,7 @@ recorded in export files.
   server compose file and a nightly systemd update timer (`deploy/`). CI actions pinned to
   exact commits, read-only by default; Dependabot for actions, npm and the base image.
 
-## 0.7.0 — Phase 6a: Extras, first half (unreleased)
+## 0.7.0 — Phase 6a: Extras, first half
 
 - Fuel log, switched on per vehicle: fill-ups with odometer, amount, price and full/partial
   tank; each adds a mileage reading and a fuel expense. Economy between full tanks in mpg, UK mpg
@@ -42,7 +43,7 @@ recorded in export files.
 - Export format version 2 (adds fill-ups, recurring rules and saved templates).
 - Fixes: long URLs in error messages no longer widen the page on phones.
 
-## 0.6.0 — Phase 5: Sharing and portability (unreleased)
+## 0.6.0 — Phase 5: Sharing and portability
 
 - Share a vehicle with other users as viewer or editor, change or remove access, and transfer
   ownership (the previous owner keeps edit access).
