@@ -13,7 +13,8 @@
 		submitLabel,
 		today,
 		editing = false,
-		action
+		action,
+		components = []
 	}: {
 		meters: { id: string; name: string; unit: string; isPrimary: boolean }[];
 		initial: Values;
@@ -24,6 +25,8 @@
 		editing?: boolean;
 		/** Named form action to post to, e.g. "?/save"; omitted for a page's default action. */
 		action?: string;
+		/** Components on this asset, for items measured on a part's own use (a chain, tires). */
+		components?: { id: string; name: string }[];
 	} = $props();
 
 	// svelte-ignore state_referenced_locally
@@ -86,6 +89,20 @@
 			</select>
 			{#if errors.meterId}<span class="field-error">{errors.meterId}</span>{/if}
 		</label>
+		{#if components.length > 0 && meterId}
+			<label>
+				Count use on
+				<select name="componentId" value={initial.componentId ?? ''}>
+					<option value="">The whole vehicle</option>
+					{#each components as c (c.id)}<option value={c.id}>This {c.name} only</option>{/each}
+				</select>
+				<span class="hint">
+					"This chain only" counts miles ridden while that chain was installed, so a replaced or
+					moved part keeps its own count. A last-done reading is then the part's own use.
+				</span>
+				{#if errors.componentId}<span class="field-error">{errors.componentId}</span>{/if}
+			</label>
+		{/if}
 
 		{#if oneOff}
 			<div class="pair">

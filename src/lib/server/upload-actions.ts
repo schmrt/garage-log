@@ -13,7 +13,13 @@ import { requireUser } from './guards.ts';
 export async function uploadFromForm(
 	locals: App.Locals,
 	formData: FormData,
-	target: { assetId: string; serviceRecordId?: string; expenseId?: string }
+	target: {
+		assetId: string;
+		serviceRecordId?: string;
+		expenseId?: string;
+		projectCardId?: string;
+		inspectionResultId?: string;
+	}
 ): Promise<{ uploadError: string } | { uploaded: number }> {
 	const user = requireUser(locals);
 	requireAsset(getDb(), user.id, target.assetId, 'editor');

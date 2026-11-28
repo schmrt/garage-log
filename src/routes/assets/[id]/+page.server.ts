@@ -9,6 +9,7 @@ import { listScheduleWithDue } from '#lib/server/schedule.ts';
 import { listServiceRecords } from '#lib/server/service.ts';
 import { costSnapshot } from '#lib/server/reports.ts';
 import { saveReadingFromForm } from '#lib/server/reading-form.ts';
+import { pinnedSpecs } from '#lib/server/specs.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ params, locals }) => {
@@ -22,7 +23,8 @@ export const load: PageServerLoad = ({ params, locals }) => {
 		upcoming: schedule.filter((x) => x.due.state !== 'done'),
 		hasSchedule: schedule.length > 0,
 		recentService: listServiceRecords(db, params.id, 5),
-		costs: costSnapshot(db, params.id, today())
+		costs: costSnapshot(db, params.id, today()),
+		pinnedSpecs: pinnedSpecs(db, params.id)
 	};
 };
 

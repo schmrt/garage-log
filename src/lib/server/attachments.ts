@@ -1,4 +1,5 @@
-// Stored files (receipts, photos, manuals) on an asset, a service record or an expense.
+// Stored files (receipts, photos, manuals) on an asset, a service record, an expense, a project
+// card or an inspection answer.
 // Images are turned upright and stripped of metadata; iPhone HEIC becomes JPEG; PDFs are kept as-is.
 
 import fs from 'node:fs';
@@ -103,11 +104,19 @@ export async function prepareFile(
 	}
 }
 
-/** Saves files to an asset and optionally to one service record or expense. */
+export type AttachmentTarget = {
+	assetId: string;
+	serviceRecordId?: string | null;
+	expenseId?: string | null;
+	projectCardId?: string | null;
+	inspectionResultId?: string | null;
+};
+
+/** Saves files to an asset and optionally to one record on it (service, expense, card…). */
 export async function addAttachments(
 	db: Db,
 	dataDir: string,
-	target: { assetId: string; serviceRecordId?: string | null; expenseId?: string | null },
+	target: AttachmentTarget,
 	files: { name: string; bytes: Buffer }[],
 	tags = ''
 ): Promise<Attachment[]> {
@@ -136,6 +145,8 @@ export async function addAttachments(
 				assetId: target.assetId,
 				serviceRecordId: target.serviceRecordId ?? null,
 				expenseId: target.expenseId ?? null,
+				projectCardId: target.projectCardId ?? null,
+				inspectionResultId: target.inspectionResultId ?? null,
 				fileName: p.fileName,
 				mimeType: p.mimeType,
 				sizeBytes: p.data.length,
@@ -181,17 +192,24 @@ export function deleteAttachment(
 export function removeFilesFor(
 	db: Db,
 	dataDir: string,
-	by: { serviceRecordId?: string; expenseId?: string }
+	by: {
+		serviceRecordId?: string;
+		expenseId?: string;
+		projectCardId?: string;
+		inspectionResultIds?: string[];
+	}
 ): void {
-	const rows = db
-		.select()
-		.from(attachments)
-		.where(
-			by.serviceRecordId
-				? eq(attachments.serviceRecordId, by.serviceRecordId)
-				: eq(attachments.expenseId, by.expenseId!)
-		)
-		.all();
+	const where = by.serviceRecordId
+		? eq(attachments.serviceRecordId, by.serviceRecordId)
+		: by.expenseId
+			? eq(attachments.expenseId, by.expenseId)
+			: by.projectCardId
+				? eq(attachments.projectCardId, by.projectCardId)
+				: by.inspectionResultIds?.length
+					? inArray(attachments.inspectionResultId, by.inspectionResultIds)
+					: undefined;
+	if (!where) return;
+	const rows = db.select().from(attachments).where(where).all();
 	for (const a of rows) {
 		removeFiles(dataDir, a);
 		removeFromIndex(db, 'file', a.id);
@@ -228,6 +246,63 @@ export function listForExpense(db: Db, expenseId: string): Attachment[] {
 		.all();
 }
 
+/** Files on a project card. */
+export function listForCard(db: Db, cardId: string): Attachment[] {
+	return db.select().from(attachments).where(eq(attachments.projectCardId, cardId)).all();
+}
+
+/** Photos on an inspection's answers. */
+export function listForInspectionResults(db: Db, resultIds: string[]): Attachment[] {
+	if (resultIds.length === 0) return [];
+	return db
+		.select()
+		.from(attachments)
+		.where(inArray(attachments.inspectionResultId, resultIds))
+		.all();
+}
+
+/**
+ * Copies a stored file to another record (for example a finished card's photos onto its new
+ * service record), so deleting one record never deletes the other's files.
+ */
+export function copyAttachment(
+	db: Db,
+	dataDir: string,
+	source: Attachment,
+	target: AttachmentTarget
+): Attachment {
+	const id = newId();
+	const ext = extensionFor(source.mimeType);
+	fs.copyFileSync(
+		attachmentPath(dataDir, source.assetId, source.id, 'original', ext),
+		attachmentPath(dataDir, target.assetId, id, 'original', ext)
+	);
+	if (source.hasThumbnail)
+		fs.copyFileSync(
+			attachmentPath(dataDir, source.assetId, source.id, 'thumb', 'jpg'),
+			attachmentPath(dataDir, target.assetId, id, 'thumb', 'jpg')
+		);
+	const row = db
+		.insert(attachments)
+		.values({
+			id,
+			assetId: target.assetId,
+			serviceRecordId: target.serviceRecordId ?? null,
+			expenseId: target.expenseId ?? null,
+			projectCardId: target.projectCardId ?? null,
+			inspectionResultId: target.inspectionResultId ?? null,
+			fileName: source.fileName,
+			mimeType: source.mimeType,
+			sizeBytes: source.sizeBytes,
+			hasThumbnail: source.hasThumbnail,
+			tags: source.tags
+		})
+		.returning()
+		.get();
+	indexAttachment(db, row.id);
+	return row;
+}
+
 /** Every file on an asset, newest first, with what it belongs to. */
 export function listForAsset(db: Db, assetId: string): Attachment[] {
 	return db
@@ -247,7 +322,9 @@ export function listAssetLevel(db: Db, assetId: string): Attachment[] {
 			and(
 				eq(attachments.assetId, assetId),
 				isNull(attachments.serviceRecordId),
-				isNull(attachments.expenseId)
+				isNull(attachments.expenseId),
+				isNull(attachments.projectCardId),
+				isNull(attachments.inspectionResultId)
 			)
 		)
 		.all();

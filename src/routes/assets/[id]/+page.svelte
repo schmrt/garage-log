@@ -117,6 +117,19 @@
 	</a>
 </section>
 
+{#if data.pinnedSpecs.length > 0}
+	<h2 class="panel-heading">Specs</h2>
+	<section class="panel">
+		{#each data.pinnedSpecs as spec (spec.id)}
+			<div class="panel-row spec">
+				<span class="muted">{spec.label}</span>
+				<span class="spec-value">{spec.value || '—'}</span>
+			</div>
+		{/each}
+		<a class="panel-row" href={resolve('/assets/[id]/specs', { id: data.asset.id })}>All specs</a>
+	</section>
+{/if}
+
 <h2 class="panel-heading">Costs</h2>
 <section class="panel">
 	{#each data.costs as c (c.currency)}
@@ -216,6 +229,16 @@
 	.asset-header > p {
 		padding: 0.5rem 1rem 0;
 		margin: 0;
+	}
+	.spec {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+	.spec-value {
+		font-weight: 600;
+		text-align: right;
+		overflow-wrap: anywhere;
 	}
 	.costs {
 		display: grid;

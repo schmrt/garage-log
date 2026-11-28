@@ -3,11 +3,11 @@
 A self-hosted maintenance tracker for cars, motorcycles, bikes and other equipment. Built for
 one person, a household or a few friends on a home server, reached over Tailscale.
 
-**Status:** Phase 6a (extras, first half). Accounts, vehicles with photos, mileage,
-maintenance schedules, service history, expenses, files, reports, search, Discord and webhook
-reminders, sharing, export/import, spreadsheet import, backups, fuel log, recurring costs,
-saved templates, home-screen install and a REST API. Phase 6b (projects board, specs,
-components, inspections) is next. See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
+**Status:** Phase 6 (extras) complete. Accounts, vehicles with photos, mileage, maintenance
+schedules, service history, expenses, files, reports, search, Discord and webhook reminders,
+sharing, export/import, spreadsheet import, backups, fuel log, recurring costs, saved
+templates, projects board, specs sheet, components, inspection checklists, home-screen install
+and a REST API. Phase 7 (Strava and Garmin sync) is next. See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
 for the full plan and [CHANGELOG.md](CHANGELOG.md) for what is done.
 
 ## Install with Docker
@@ -97,6 +97,35 @@ treated as a secret, and redirects are not followed.
 - **Your own starter schedule:** Schedule tab → **Save this schedule as my template**. It is offered
   when you add a vehicle and on any vehicle's starter schedule, with intervals converted between
   miles and kilometres. Manage them under Account → My templates.
+
+## Projects, specs, components and inspections
+
+- **Projects** (a vehicle's Projects tab): a board for planned work such as upgrades, repairs to
+  get to and restorations. Start it with one tap (To-Do, In progress, Done), then add, rename,
+  reorder or delete columns and choose which is the done column. "Use these columns for my new
+  boards" saves your set. Drag cards between columns on a computer, or use each card's **Move
+  to** menu on a phone. A card holds Markdown notes, a checklist, parts (with a running total
+  against its budget), links and files, and can be linked to a schedule item. Moving a card to
+  the done column offers to log it as a service record with its parts and cost, which is
+  optional. Done cards fold away after 30 days but stay searchable. Tick "Remind me" to get a
+  reminder a week before the target date and when it passes. **Projects** on the garage page
+  shows cards from every vehicle.
+- **Specs** (Specs tab): your reference sheet of capacities, torque values, part numbers,
+  pressures and bike setup. "Add starter groups" fills in groups and labels for the vehicle
+  type with blank values; the app never supplies values itself. Pin entries (★) to show them on
+  the Overview. On a schedule item, "Choose specs to show with this item" links entries, which
+  then appear when you log that service.
+- **Components** (Components tab): parts with their own life, such as tire sets, chains,
+  batteries and forks. Install one with the date (the latest reading is used unless you type
+  one), remove it to the shelf, move it to another vehicle, or retire it. Each keeps its own
+  lifetime miles, kilometres or hours, and shows cost per mile or hour. Each move can also be
+  logged in the service history. A schedule item can **count use on** a component ("replace
+  the chain every 1,500 mi on this chain"). It then reminds you like any other item.
+- **Inspections** (Inspections tab): run a checklist such as a pre-ride or pre-trip check on
+  your phone, answering each item pass, fail or N/A, with a note and photo for failures. It is
+  saved as a dated inspection. Each failed item offers a project card to plan the fix, or a
+  service record. Built-in checklists depend on the vehicle type; make your own under Account →
+  My templates.
 
 ## Phone home screen
 

@@ -8,25 +8,38 @@ import {
 	assetShares,
 	assets,
 	attachments,
+	boardColumns,
+	cardChecklistItems,
+	cardLinks,
+	cardParts,
+	componentInstallations,
+	components,
 	expenseCategories,
 	expenseRules,
 	expenses,
 	fuelEntries,
 	garagePositions,
+	inspectionResults,
+	inspections,
+	inspectionTemplates,
 	meterReadings,
 	meters,
 	notificationChannels,
 	notificationRoutes,
+	projectCards,
 	scheduleEvents,
 	scheduleItems,
+	scheduleItemSpecs,
 	scheduleTemplates,
 	serviceLineItems,
 	serviceRecords,
+	specEntries,
+	specGroups,
 	users
 } from '../db/schema.ts';
 
 export const FORMAT_NAME = 'garage-log-export';
-export const FORMAT_VERSION = 2;
+export const FORMAT_VERSION = 3;
 
 /**
  * Every table an export can hold, parents before children so imports can insert in this
@@ -37,17 +50,30 @@ export const TABLES = [
 	{ key: 'users', table: users, instanceOnly: true },
 	{ key: 'assets', table: assets, instanceOnly: false },
 	{ key: 'meters', table: meters, instanceOnly: false },
+	{ key: 'components', table: components, instanceOnly: false },
 	{ key: 'serviceRecords', table: serviceRecords, instanceOnly: false },
 	{ key: 'fuelEntries', table: fuelEntries, instanceOnly: false },
 	{ key: 'meterReadings', table: meterReadings, instanceOnly: false },
 	{ key: 'scheduleItems', table: scheduleItems, instanceOnly: false },
 	{ key: 'scheduleEvents', table: scheduleEvents, instanceOnly: false },
 	{ key: 'serviceLineItems', table: serviceLineItems, instanceOnly: false },
+	{ key: 'componentInstallations', table: componentInstallations, instanceOnly: false },
 	{ key: 'expenseRules', table: expenseRules, instanceOnly: false },
 	{ key: 'expenses', table: expenses, instanceOnly: false },
+	{ key: 'specGroups', table: specGroups, instanceOnly: false },
+	{ key: 'specEntries', table: specEntries, instanceOnly: false },
+	{ key: 'scheduleItemSpecs', table: scheduleItemSpecs, instanceOnly: false },
+	{ key: 'boardColumns', table: boardColumns, instanceOnly: false },
+	{ key: 'projectCards', table: projectCards, instanceOnly: false },
+	{ key: 'cardChecklistItems', table: cardChecklistItems, instanceOnly: false },
+	{ key: 'cardParts', table: cardParts, instanceOnly: false },
+	{ key: 'cardLinks', table: cardLinks, instanceOnly: false },
+	{ key: 'inspections', table: inspections, instanceOnly: false },
+	{ key: 'inspectionResults', table: inspectionResults, instanceOnly: false },
 	{ key: 'attachments', table: attachments, instanceOnly: false },
 	{ key: 'expenseCategories', table: expenseCategories, instanceOnly: false },
 	{ key: 'scheduleTemplates', table: scheduleTemplates, instanceOnly: false },
+	{ key: 'inspectionTemplates', table: inspectionTemplates, instanceOnly: false },
 	{ key: 'assetShares', table: assetShares, instanceOnly: true },
 	{ key: 'garagePositions', table: garagePositions, instanceOnly: true },
 	{ key: 'notificationChannels', table: notificationChannels, instanceOnly: true },
@@ -85,7 +111,8 @@ export function upgradeData(data: ExportData, fromVersion: number): ExportData {
 			`This file is from a newer version of the app (format ${fromVersion}). Upgrade first.`
 		);
 	}
-	// Version 2 added fuelEntries, expenseRules and scheduleTemplates. A version 1 file simply
-	// has none of them, which the importer already treats as empty lists.
+	// Version 2 added fuelEntries, expenseRules and scheduleTemplates; version 3 added specs,
+	// the projects board, components and inspections. Older files simply have none of those
+	// tables, which the importer already treats as empty lists.
 	return data;
 }

@@ -19,6 +19,7 @@ export function itemToFormValues(item: ScheduleItem): Record<string, string> {
 		name: item.name,
 		category: item.category,
 		meterId: item.meterId ?? '',
+		componentId: item.componentId ?? '',
 		oneOff: item.oneOff ? 'on' : '',
 		meterInterval: s(item.meterInterval),
 		timeInterval: s(item.timeInterval),

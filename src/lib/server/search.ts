@@ -7,14 +7,16 @@ import {
 	assets,
 	assetShares,
 	attachments,
+	cardParts,
 	expenses,
+	projectCards,
 	scheduleItems,
 	serviceLineItems,
 	serviceRecords
 } from './db/schema.ts';
 import { eq } from 'drizzle-orm';
 
-export type SearchKind = 'asset' | 'service' | 'expense' | 'file' | 'schedule';
+export type SearchKind = 'asset' | 'service' | 'expense' | 'file' | 'schedule' | 'card';
 
 function put(
 	db: Db,
@@ -108,6 +110,24 @@ export function indexScheduleItem(db: Db, itemId: string): void {
 	);
 }
 
+/** A project card: title, notes, and its parts' names, numbers and vendors. Done cards too. */
+export function indexCard(db: Db, cardId: string): void {
+	const c = db.select().from(projectCards).where(eq(projectCards.id, cardId)).get();
+	if (!c) return removeFromIndex(db, 'card', cardId);
+	const parts = db.select().from(cardParts).where(eq(cardParts.cardId, cardId)).all();
+	put(
+		db,
+		'card',
+		c.id,
+		c.assetId,
+		c.title,
+		[c.notes, ...parts.map((p) => [p.name, p.partNumber, p.vendor].filter(Boolean).join(' '))]
+			.filter(Boolean)
+			.join(' '),
+		c.tags
+	);
+}
+
 /** Empties and refills the index from the tables. Fast at this app's size (under 100 assets). */
 export function rebuildSearchIndex(db: Db): void {
 	db.transaction((tx) => {
@@ -120,6 +140,8 @@ export function rebuildSearchIndex(db: Db): void {
 			indexAttachment(tx, id);
 		for (const { id } of tx.select({ id: scheduleItems.id }).from(scheduleItems).all())
 			indexScheduleItem(tx, id);
+		for (const { id } of tx.select({ id: projectCards.id }).from(projectCards).all())
+			indexCard(tx, id);
 	});
 }
 
@@ -198,6 +220,11 @@ export function knownTags(db: Db, userId: string): string[] {
 			.select({ tags: attachments.tags })
 			.from(attachments)
 			.where(inArray(attachments.assetId, ids))
+			.all(),
+		...db
+			.select({ tags: projectCards.tags })
+			.from(projectCards)
+			.where(inArray(projectCards.assetId, ids))
 			.all()
 	];
 	const all = new Set<string>();

@@ -21,6 +21,7 @@ import {
 } from '../templates/maintenance.ts';
 import type { Db } from './db/index.ts';
 import {
+	components,
 	meterReadings,
 	meters,
 	scheduleEvents,
@@ -32,6 +33,7 @@ import { UserError } from './errors.ts';
 import { field } from './forms.ts';
 import { addMeter, addReading, latestReading, listMeters, type Meter } from './meters.ts';
 import { indexScheduleItem, removeFromIndex } from './search.ts';
+import { componentUseAt } from './components.ts';
 
 export type ScheduleItem = typeof scheduleItems.$inferSelect;
 export type ScheduleItemWithDue = {
@@ -59,6 +61,8 @@ export const scheduleItemSchema = z
 		name: field.requiredText('Name', 80),
 		category: z.enum(SCHEDULE_CATEGORIES),
 		meterId: z.string().optional().default(''),
+		/** Measure on a component's own use instead of the asset's meter (blank = the asset). */
+		componentId: z.string().optional().default(''),
 		oneOff: field.checkbox(),
 		meterInterval: field.optionalNumber('Distance or hours interval'),
 		timeInterval: optionalInt('Time interval'),
@@ -89,6 +93,8 @@ export const scheduleItemSchema = z
 				issue('meterId', 'Pick the meter the interval is measured on.');
 		}
 		if (v.lastDone === 'known' && !v.lastDoneDate) issue('lastDoneDate', 'When was it last done?');
+		if (v.componentId && !v.meterId)
+			issue('meterId', 'Pick the meter whose unit the component is measured in.');
 	});
 
 export type ScheduleItemInput = z.infer<typeof scheduleItemSchema>;
@@ -100,9 +106,22 @@ function checkMeterBelongs(db: Db, assetId: string, meterId: string | undefined)
 	return meter;
 }
 
+/** A component may only be chosen if it is on this asset. */
+function checkComponentBelongs(db: Db, assetId: string, componentId: string | undefined) {
+	if (!componentId) return null;
+	const c = db
+		.select()
+		.from(components)
+		.where(and(eq(components.id, componentId), eq(components.assetId, assetId)))
+		.get();
+	if (!c) throw new UserError('Pick a component on this vehicle.', 'componentId');
+	return c;
+}
+
 /** Turns form input into column values, working out the baseline ("counting starts from"). */
 function toColumns(db: Db, assetId: string, input: ScheduleItemInput, today: string) {
 	const meter = checkMeterBelongs(db, assetId, input.meterId);
+	const component = checkComponentBelongs(db, assetId, input.componentId);
 	const known = input.lastDone === 'known' && input.lastDoneDate;
 	if (known && input.lastDoneDate! > today) {
 		throw new UserError('Last done cannot be in the future.', 'lastDoneDate');
@@ -121,11 +140,15 @@ function toColumns(db: Db, assetId: string, input: ScheduleItemInput, today: str
 		leadDays: input.leadDays ?? null,
 		// "Never / unknown" counts from today's date and today's reading.
 		baselineDate: known ? input.lastDoneDate! : today,
+		// For a component item, readings are the component's own use, not the odometer.
 		baselineMeter: known
 			? (input.lastDoneMeter ?? null)
-			: meter
-				? (latestReading(db, meter.id)?.value ?? null)
-				: null,
+			: meter && component
+				? componentUseAt(db, component.id, meter.unit, today)
+				: meter
+					? (latestReading(db, meter.id)?.value ?? null)
+					: null,
+		componentId: component?.id ?? null,
 		notes: input.notes,
 		partsSpec: input.partsSpec
 	};
@@ -358,12 +381,30 @@ export function listScheduleWithDue(
 	return items
 		.map((item) => {
 			const meter = item.meterId ? (assetMeters.get(item.meterId) ?? null) : null;
+			let itemCompletions = completions.get(item.id) ?? [];
+			let currentMeter = meter?.currentValue ?? null;
+			let dailyRate = meter ? (rates.get(meter.id) ?? null) : null;
+			// A component item counts the component's own use: every meter value becomes "use on
+			// this component by that day", then the same due logic runs as for any other item.
+			if (item.componentId && meter) {
+				const componentId = item.componentId;
+				const useAt = (date: string) => componentUseAt(db, componentId, meter.unit, date);
+				itemCompletions = itemCompletions.map((c) => ({ ...c, meterValue: useAt(c.date) }));
+				currentMeter = useAt(today);
+				const installed = db
+					.select({ status: components.status })
+					.from(components)
+					.where(eq(components.id, componentId))
+					.get();
+				// On the shelf it is not being used, so no date can be estimated.
+				if (installed?.status !== 'installed') dailyRate = null;
+			}
 			const due = computeDue({
 				rule: { ...item, meterUnit: meter?.unit ?? null },
-				completions: completions.get(item.id) ?? [],
+				completions: itemCompletions,
 				snoozes: snoozes.get(item.id) ?? [],
-				currentMeter: meter?.currentValue ?? null,
-				dailyRate: meter ? (rates.get(meter.id) ?? null) : null,
+				currentMeter,
+				dailyRate,
 				today
 			});
 			return {

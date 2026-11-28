@@ -12,7 +12,20 @@ import { createServiceRecord, parseServiceForm, serviceFormItems } from '#lib/se
 import { initialForNew, initialFromForm } from '#lib/server/service-form.ts';
 import { queueAssetCheck } from '#lib/server/notify/scheduler.ts';
 import { uploadFromForm } from '#lib/server/upload-actions.ts';
+import { specsForItems } from '#lib/server/specs.ts';
 import type { Actions, PageServerLoad } from './$types';
+
+/** "?work=Replace wiper blades" (from a failed inspection item) fills the first free-text row. */
+function withWork(initial: ReturnType<typeof initialForNew>, work: string | null) {
+	if (!work) return initial;
+	const text = work.slice(0, 200);
+	return {
+		...initial,
+		other: [
+			{ ...(initial.other[0] ?? { type: 'repair', parts: '' }), description: text, type: 'repair' }
+		]
+	};
+}
 
 export const load: PageServerLoad = ({ params, locals, url }) => {
 	const asset = editableAsset(locals, params.id);
@@ -22,8 +35,16 @@ export const load: PageServerLoad = ({ params, locals, url }) => {
 	return {
 		today: today(),
 		items,
-		initial: initialForNew(today(), ticked, items, listMeters(db, asset.id)),
-		tagOptions: knownTags(db, requireUser(locals).id)
+		initial: withWork(
+			initialForNew(today(), ticked, items, listMeters(db, asset.id)),
+			url.searchParams.get('work')
+		),
+		tagOptions: knownTags(db, requireUser(locals).id),
+		// Specs linked to the pre-ticked items, shown above the form while the work is logged.
+		specs: [...specsForItems(db, ticked).entries()].map(([itemId, entries]) => ({
+			itemName: items.find((i) => i.id === itemId)?.name ?? '',
+			entries
+		}))
 	};
 };
 

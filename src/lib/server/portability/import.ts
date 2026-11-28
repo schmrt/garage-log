@@ -27,6 +27,7 @@ export class ImportError extends Error {}
 const REFERENCES: Partial<Record<TableKey, Record<string, TableKey>>> = {
 	assets: { ownerId: 'users' },
 	meters: { assetId: 'assets' },
+	components: { assetId: 'assets' },
 	serviceRecords: { assetId: 'assets' },
 	fuelEntries: { assetId: 'assets', meterId: 'meters' },
 	meterReadings: {
@@ -34,9 +35,34 @@ const REFERENCES: Partial<Record<TableKey, Record<string, TableKey>>> = {
 		serviceRecordId: 'serviceRecords',
 		fuelEntryId: 'fuelEntries'
 	},
-	scheduleItems: { assetId: 'assets', meterId: 'meters' },
+	scheduleItems: { assetId: 'assets', meterId: 'meters', componentId: 'components' },
 	scheduleEvents: { scheduleItemId: 'scheduleItems' },
-	serviceLineItems: { serviceRecordId: 'serviceRecords', scheduleItemId: 'scheduleItems' },
+	serviceLineItems: {
+		serviceRecordId: 'serviceRecords',
+		scheduleItemId: 'scheduleItems',
+		componentId: 'components'
+	},
+	componentInstallations: {
+		componentId: 'components',
+		assetId: 'assets',
+		distanceMeterId: 'meters',
+		hoursMeterId: 'meters'
+	},
+	specGroups: { assetId: 'assets' },
+	specEntries: { groupId: 'specGroups' },
+	scheduleItemSpecs: { scheduleItemId: 'scheduleItems', specEntryId: 'specEntries' },
+	boardColumns: { assetId: 'assets' },
+	projectCards: {
+		assetId: 'assets',
+		columnId: 'boardColumns',
+		scheduleItemId: 'scheduleItems',
+		serviceRecordId: 'serviceRecords'
+	},
+	cardChecklistItems: { cardId: 'projectCards' },
+	cardParts: { cardId: 'projectCards' },
+	cardLinks: { cardId: 'projectCards' },
+	inspections: { assetId: 'assets' },
+	inspectionResults: { inspectionId: 'inspections', projectCardId: 'projectCards' },
 	expenseRules: { assetId: 'assets' },
 	expenses: {
 		assetId: 'assets',
@@ -44,9 +70,16 @@ const REFERENCES: Partial<Record<TableKey, Record<string, TableKey>>> = {
 		fuelEntryId: 'fuelEntries',
 		expenseRuleId: 'expenseRules'
 	},
-	attachments: { assetId: 'assets', serviceRecordId: 'serviceRecords', expenseId: 'expenses' },
+	attachments: {
+		assetId: 'assets',
+		serviceRecordId: 'serviceRecords',
+		expenseId: 'expenses',
+		projectCardId: 'projectCards',
+		inspectionResultId: 'inspectionResults'
+	},
 	expenseCategories: { userId: 'users' },
 	scheduleTemplates: { userId: 'users' },
+	inspectionTemplates: { userId: 'users' },
 	assetShares: { assetId: 'assets', userId: 'users' },
 	garagePositions: { userId: 'users', assetId: 'assets' },
 	notificationChannels: { userId: 'users' },

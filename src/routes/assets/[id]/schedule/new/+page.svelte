@@ -16,6 +16,7 @@
 
 <ScheduleItemForm
 	meters={data.meters}
+	components={data.components}
 	initial={form?.values ?? {}}
 	errors={form?.errors ?? {}}
 	submitLabel="Add item"

@@ -52,7 +52,40 @@
 			<span class="muted">Parts</span><span>{data.item.partsSpec}</span>
 		</div>{/if}
 	{#if data.item.notes}<div class="panel-row notes">{data.item.notes}</div>{/if}
+	{#each data.linkedSpecs as spec (spec.id)}
+		<div class="panel-row spec">
+			<span class="muted">{spec.label}</span><span class="spec-value">{spec.value || '—'}</span>
+		</div>
+	{/each}
 </section>
+
+{#if canEdit && data.specGroups.some((g) => g.entries.length > 0)}
+	<!-- Which specs this item shows here and on the service form, e.g. oil capacity and filter. -->
+	<details class="spec-picker">
+		<summary>Choose specs to show with this item</summary>
+		<form method="POST" action="?/specs" class="panel padded form" use:enhance>
+			{#each data.specGroups as group (group.name)}
+				{#if group.entries.length > 0}
+					<fieldset>
+						<legend>{group.name}</legend>
+						{#each group.entries as e (e.id)}
+							<label class="check">
+								<input
+									type="checkbox"
+									name="specEntryId"
+									value={e.id}
+									checked={data.linkedSpecs.some((l) => l.id === e.id)}
+								/>
+								{e.label}{e.value ? `: ${e.value}` : ''}
+							</label>
+						{/each}
+					</fieldset>
+				{/if}
+			{/each}
+			<div class="button-row"><button class="button secondary">Save</button></div>
+		</form>
+	</details>
+{/if}
 
 {#if canEdit && data.due.state !== 'done'}
 	<div class="button-row actions">
@@ -96,6 +129,7 @@
 		{#key data.item.updatedAt}
 			<ScheduleItemForm
 				meters={data.meters}
+				components={data.components}
 				initial={failed?.values ?? data.values}
 				errors={failed?.errors ?? {}}
 				submitLabel="Save changes"
@@ -139,6 +173,32 @@
 {/if}
 
 <style>
+	.spec {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+	.spec-value {
+		font-weight: 600;
+		text-align: right;
+		overflow-wrap: anywhere;
+	}
+	.spec-picker summary {
+		color: var(--action);
+		cursor: pointer;
+		min-height: var(--tap);
+		display: flex;
+		align-items: center;
+	}
+	fieldset {
+		border: none;
+		padding: 0;
+		margin: 0 0 0.5rem;
+	}
+	legend {
+		font-weight: 600;
+		padding: 0;
+	}
 	.actions {
 		margin: 1rem 0 1.5rem;
 	}

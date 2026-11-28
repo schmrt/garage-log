@@ -242,7 +242,12 @@ export const scheduleItems = sqliteTable(
 		partsSpec: text('parts_spec').notNull().default(''),
 		active: integer('active', { mode: 'boolean' }).notNull().default(true),
 		/** Still shown as due, but never sends reminders. */
-		muted: integer('muted', { mode: 'boolean' }).notNull().default(false)
+		muted: integer('muted', { mode: 'boolean' }).notNull().default(false),
+		/**
+		 * Measured on a component's own use instead of the asset's meter ("chain every 1,500 mi
+		 * on this chain"). The meter above still says which unit (distance or hours).
+		 */
+		componentId: text('component_id').references(() => components.id, { onDelete: 'set null' })
 	},
 	(t) => [index('schedule_items_asset_idx').on(t.assetId)]
 );
@@ -302,7 +307,10 @@ export const serviceLineItems = sqliteTable(
 		description: text('description').notNull(),
 		type: text('type', { enum: SERVICE_TYPES }).notNull().default('service'),
 		parts: text('parts').notNull().default(''),
-		position: integer('position').notNull().default(0)
+		position: integer('position').notNull().default(0),
+		/** Set when this line installed, removed or retired a component. */
+		componentId: text('component_id').references(() => components.id, { onDelete: 'set null' }),
+		componentAction: text('component_action', { enum: ['install', 'remove', 'retire'] })
 	},
 	(t) => [
 		index('service_line_items_record_idx').on(t.serviceRecordId),
@@ -381,6 +389,14 @@ export const attachments = sqliteTable(
 			onDelete: 'cascade'
 		}),
 		expenseId: text('expense_id').references(() => expenses.id, { onDelete: 'cascade' }),
+		/** Set for a file on a project card. */
+		projectCardId: text('project_card_id').references(() => projectCards.id, {
+			onDelete: 'cascade'
+		}),
+		/** Set for a photo on one inspection answer. */
+		inspectionResultId: text('inspection_result_id').references(() => inspectionResults.id, {
+			onDelete: 'cascade'
+		}),
 		/** The name it was uploaded with (HEIC photos get ".jpg"), shown to the user. */
 		fileName: text('file_name').notNull(),
 		/** image/jpeg, image/png, image/webp or application/pdf. */
@@ -608,4 +624,284 @@ export const apiTokens = sqliteTable(
 		lastUsedAt: text('last_used_at')
 	},
 	(t) => [index('api_tokens_user_idx').on(t.userId)]
+);
+
+// ---------------------------------------------------------------- Specs sheet
+
+/** A group on an asset's Specs tab, e.g. "Fluids and capacities". */
+export const specGroups = sqliteTable(
+	'spec_groups',
+	{
+		...standardColumns(),
+		assetId: text('asset_id')
+			.notNull()
+			.references(() => assets.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		position: integer('position').notNull().default(0)
+	},
+	(t) => [index('spec_groups_asset_idx').on(t.assetId)]
+);
+
+/** One fact on the specs sheet: "Engine oil" = "5.7 qt 0W-20". Always entered by the user. */
+export const specEntries = sqliteTable(
+	'spec_entries',
+	{
+		...standardColumns(),
+		groupId: text('group_id')
+			.notNull()
+			.references(() => specGroups.id, { onDelete: 'cascade' }),
+		label: text('label').notNull(),
+		value: text('value').notNull().default(''),
+		note: text('note').notNull().default(''),
+		position: integer('position').notNull().default(0),
+		/** Shown on the asset's Overview tab. */
+		pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false)
+	},
+	(t) => [index('spec_entries_group_idx').on(t.groupId)]
+);
+
+/** Links a schedule item to the specs needed for it, e.g. "Engine oil" → capacity and filter. */
+export const scheduleItemSpecs = sqliteTable(
+	'schedule_item_specs',
+	{
+		...standardColumns(),
+		scheduleItemId: text('schedule_item_id')
+			.notNull()
+			.references(() => scheduleItems.id, { onDelete: 'cascade' }),
+		specEntryId: text('spec_entry_id')
+			.notNull()
+			.references(() => specEntries.id, { onDelete: 'cascade' })
+	},
+	(t) => [unique('schedule_item_specs_pair').on(t.scheduleItemId, t.specEntryId)]
+);
+
+// ---------------------------------------------------------------- Projects board
+
+export const CARD_TYPES = ['service', 'repair', 'upgrade', 'other'] as const;
+export const CARD_PRIORITIES = ['low', 'normal', 'high'] as const;
+export const PART_STATUSES = ['to_buy', 'ordered', 'on_hand', 'installed'] as const;
+
+/** A column on an asset's project board. Exactly one is the "done" column. */
+export const boardColumns = sqliteTable(
+	'board_columns',
+	{
+		...standardColumns(),
+		assetId: text('asset_id')
+			.notNull()
+			.references(() => assets.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		position: integer('position').notNull().default(0),
+		isDone: integer('is_done', { mode: 'boolean' }).notNull().default(false)
+	},
+	(t) => [index('board_columns_asset_idx').on(t.assetId)]
+);
+
+/** Planned work that is not routine maintenance: an upgrade, a repair to get to, a restoration. */
+export const projectCards = sqliteTable(
+	'project_cards',
+	{
+		...standardColumns(),
+		assetId: text('asset_id')
+			.notNull()
+			.references(() => assets.id, { onDelete: 'cascade' }),
+		columnId: text('column_id')
+			.notNull()
+			.references(() => boardColumns.id, { onDelete: 'cascade' }),
+		title: text('title').notNull(),
+		/** Markdown. */
+		notes: text('notes').notNull().default(''),
+		type: text('type', { enum: CARD_TYPES }).notNull().default('other'),
+		priority: text('priority', { enum: CARD_PRIORITIES }).notNull().default('normal'),
+		targetDate: text('target_date'),
+		budgetCents: integer('budget_cents'),
+		currency: text('currency').notNull().default('USD'),
+		/** Plans a due maintenance task as a card. */
+		scheduleItemId: text('schedule_item_id').references(() => scheduleItems.id, {
+			onDelete: 'set null'
+		}),
+		position: integer('position').notNull().default(0),
+		tags: text('tags').notNull().default(''),
+		/** When the card entered the done column; cleared when reopened. */
+		doneAt: text('done_at'),
+		/** Send a reminder as the target date nears. Off by default. */
+		remind: integer('remind', { mode: 'boolean' }).notNull().default(false),
+		/** The service record created when the card was finished, if any. */
+		serviceRecordId: text('service_record_id').references(() => serviceRecords.id, {
+			onDelete: 'set null'
+		})
+	},
+	(t) => [
+		index('project_cards_column_idx').on(t.columnId),
+		index('project_cards_asset_idx').on(t.assetId)
+	]
+);
+
+export const cardChecklistItems = sqliteTable(
+	'card_checklist_items',
+	{
+		...standardColumns(),
+		cardId: text('card_id')
+			.notNull()
+			.references(() => projectCards.id, { onDelete: 'cascade' }),
+		text: text('text').notNull(),
+		done: integer('done', { mode: 'boolean' }).notNull().default(false),
+		position: integer('position').notNull().default(0)
+	},
+	(t) => [index('card_checklist_card_idx').on(t.cardId)]
+);
+
+export const cardParts = sqliteTable(
+	'card_parts',
+	{
+		...standardColumns(),
+		cardId: text('card_id')
+			.notNull()
+			.references(() => projectCards.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		partNumber: text('part_number').notNull().default(''),
+		vendor: text('vendor').notNull().default(''),
+		link: text('link').notNull().default(''),
+		quantity: real('quantity').notNull().default(1),
+		/** Cost of one, in cents. */
+		costCents: integer('cost_cents'),
+		status: text('status', { enum: PART_STATUSES }).notNull().default('to_buy'),
+		position: integer('position').notNull().default(0)
+	},
+	(t) => [index('card_parts_card_idx').on(t.cardId)]
+);
+
+export const cardLinks = sqliteTable(
+	'card_links',
+	{
+		...standardColumns(),
+		cardId: text('card_id')
+			.notNull()
+			.references(() => projectCards.id, { onDelete: 'cascade' }),
+		url: text('url').notNull(),
+		label: text('label').notNull().default(''),
+		position: integer('position').notNull().default(0)
+	},
+	(t) => [index('card_links_card_idx').on(t.cardId)]
+);
+
+// ---------------------------------------------------------------- Components
+
+export const COMPONENT_TYPES = [
+	'tires',
+	'wheelset',
+	'chain',
+	'battery',
+	'brake_pads',
+	'fork',
+	'shock',
+	'other'
+] as const;
+export const COMPONENT_STATUSES = ['installed', 'shelf', 'retired'] as const;
+
+/**
+ * A part with its own life: a tire set, a chain, a battery. `assetId` is the asset it is on,
+ * or was last on (while on the shelf or retired); access follows that asset.
+ */
+export const components = sqliteTable(
+	'components',
+	{
+		...standardColumns(),
+		assetId: text('asset_id')
+			.notNull()
+			.references(() => assets.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		type: text('type', { enum: COMPONENT_TYPES }).notNull().default('other'),
+		brand: text('brand').notNull().default(''),
+		partNumber: text('part_number').notNull().default(''),
+		purchaseDate: text('purchase_date'),
+		costCents: integer('cost_cents'),
+		currency: text('currency').notNull().default('USD'),
+		status: text('status', { enum: COMPONENT_STATUSES }).notNull().default('shelf'),
+		retiredDate: text('retired_date'),
+		notes: text('notes').notNull().default('')
+	},
+	(t) => [index('components_asset_idx').on(t.assetId)]
+);
+
+/**
+ * One stretch of a component on an asset. Use while installed is the difference between the
+ * meter values at removal (or now) and at install, per meter, in that meter's own unit.
+ */
+export const componentInstallations = sqliteTable(
+	'component_installations',
+	{
+		...standardColumns(),
+		componentId: text('component_id')
+			.notNull()
+			.references(() => components.id, { onDelete: 'cascade' }),
+		assetId: text('asset_id')
+			.notNull()
+			.references(() => assets.id, { onDelete: 'cascade' }),
+		installedDate: text('installed_date').notNull(),
+		removedDate: text('removed_date'),
+		distanceMeterId: text('distance_meter_id').references(() => meters.id, {
+			onDelete: 'set null'
+		}),
+		distanceStart: real('distance_start'),
+		distanceEnd: real('distance_end'),
+		hoursMeterId: text('hours_meter_id').references(() => meters.id, { onDelete: 'set null' }),
+		hoursStart: real('hours_start'),
+		hoursEnd: real('hours_end')
+	},
+	(t) => [index('component_installations_component_idx').on(t.componentId)]
+);
+
+// ---------------------------------------------------------------- Inspections
+
+/** A user's own checklist template, e.g. "Pre-ride check". Built-in starters live in code. */
+export const inspectionTemplates = sqliteTable(
+	'inspection_templates',
+	{
+		...standardColumns(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		assetType: text('asset_type', { enum: ASSET_TYPES }),
+		/** JSON array of item labels, in order. */
+		items: text('items').notNull()
+	},
+	(t) => [index('inspection_templates_user_idx').on(t.userId)]
+);
+
+/** One completed inspection of an asset. */
+export const inspections = sqliteTable(
+	'inspections',
+	{
+		...standardColumns(),
+		assetId: text('asset_id')
+			.notNull()
+			.references(() => assets.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		date: text('date').notNull(),
+		meterValue: real('meter_value'),
+		notes: text('notes').notNull().default('')
+	},
+	(t) => [index('inspections_asset_idx').on(t.assetId, t.date)]
+);
+
+export const INSPECTION_RESULTS = ['pass', 'fail', 'na'] as const;
+
+export const inspectionResults = sqliteTable(
+	'inspection_results',
+	{
+		...standardColumns(),
+		inspectionId: text('inspection_id')
+			.notNull()
+			.references(() => inspections.id, { onDelete: 'cascade' }),
+		label: text('label').notNull(),
+		result: text('result', { enum: INSPECTION_RESULTS }).notNull(),
+		note: text('note').notNull().default(''),
+		position: integer('position').notNull().default(0),
+		/** The card made to fix a failed item, so it is offered only once. */
+		projectCardId: text('project_card_id').references(() => projectCards.id, {
+			onDelete: 'set null'
+		})
+	},
+	(t) => [index('inspection_results_inspection_idx').on(t.inspectionId)]
 );

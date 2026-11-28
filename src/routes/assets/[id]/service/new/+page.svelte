@@ -14,6 +14,18 @@
 <p><a href={resolve('/assets/[id]/history', { id: data.asset.id })}>‹ History</a></p>
 <h1 class="page-title">Log service</h1>
 
+{#each data.specs as group (group.itemName)}
+	<!-- From the Specs tab: what this job needs, e.g. oil capacity and filter number. -->
+	<h2 class="panel-heading">Specs for {group.itemName}</h2>
+	<section class="panel">
+		{#each group.entries as spec (spec.id)}
+			<div class="panel-row spec">
+				<span class="muted">{spec.label}</span><span class="value">{spec.value || '—'}</span>
+			</div>
+		{/each}
+	</section>
+{/each}
+
 {#key form}
 	<ServiceForm
 		items={data.items}
@@ -26,3 +38,16 @@
 		tagOptions={data.tagOptions}
 	/>
 {/key}
+
+<style>
+	.spec {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+	.value {
+		font-weight: 600;
+		text-align: right;
+		overflow-wrap: anywhere;
+	}
+</style>

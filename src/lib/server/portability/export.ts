@@ -10,6 +10,19 @@ import type { Db } from '../db/index.ts';
 import {
 	assets,
 	attachments,
+	boardColumns,
+	cardChecklistItems,
+	cardLinks,
+	cardParts,
+	componentInstallations,
+	components,
+	inspectionResults,
+	inspections,
+	inspectionTemplates,
+	projectCards,
+	scheduleItemSpecs,
+	specEntries,
+	specGroups,
 	expenseCategories,
 	expenseRules,
 	expenses,
@@ -62,6 +75,21 @@ export function collectData(db: Db, scope: ExportScope): ExportData {
 	const itemRows = db.select().from(scheduleItems).where(inArray(scheduleItems.assetId, ids)).all();
 	const itemIds = itemRows.map((i) => i.id);
 
+	// Rows belonging to rows already collected, e.g. entries of the exported spec groups.
+	const childrenOf = <T extends Row>(rows: T[], select: (ids: string[]) => Row[]) =>
+		rows.length ? select(rows.map((r) => r.id)) : [];
+	const groupRows = db.select().from(specGroups).where(inArray(specGroups.assetId, ids)).all();
+	const entryRows = childrenOf(groupRows, (g) =>
+		db.select().from(specEntries).where(inArray(specEntries.groupId, g)).all()
+	);
+	const cardRows = db.select().from(projectCards).where(inArray(projectCards.assetId, ids)).all();
+	const componentRows = db.select().from(components).where(inArray(components.assetId, ids)).all();
+	const inspectionRows = db
+		.select()
+		.from(inspections)
+		.where(inArray(inspections.assetId, ids))
+		.all();
+
 	const data: ExportData = {
 		assets: assetRows,
 		meters: meterRows,
@@ -85,6 +113,34 @@ export function collectData(db: Db, scope: ExportScope): ExportData {
 					.all()
 			: [],
 		fuelEntries: db.select().from(fuelEntries).where(inArray(fuelEntries.assetId, ids)).all(),
+		components: componentRows,
+		// Only stretches on exported assets: a part moved from another person's vehicle keeps its
+		// history there. In a user or instance export every stretch is included.
+		componentInstallations: db
+			.select()
+			.from(componentInstallations)
+			.where(inArray(componentInstallations.assetId, ids))
+			.all(),
+		specGroups: groupRows,
+		specEntries: entryRows,
+		scheduleItemSpecs: childrenOf(entryRows, (e) =>
+			db.select().from(scheduleItemSpecs).where(inArray(scheduleItemSpecs.specEntryId, e)).all()
+		),
+		boardColumns: db.select().from(boardColumns).where(inArray(boardColumns.assetId, ids)).all(),
+		projectCards: cardRows,
+		cardChecklistItems: childrenOf(cardRows, (c) =>
+			db.select().from(cardChecklistItems).where(inArray(cardChecklistItems.cardId, c)).all()
+		),
+		cardParts: childrenOf(cardRows, (c) =>
+			db.select().from(cardParts).where(inArray(cardParts.cardId, c)).all()
+		),
+		cardLinks: childrenOf(cardRows, (c) =>
+			db.select().from(cardLinks).where(inArray(cardLinks.cardId, c)).all()
+		),
+		inspections: inspectionRows,
+		inspectionResults: childrenOf(inspectionRows, (i) =>
+			db.select().from(inspectionResults).where(inArray(inspectionResults.inspectionId, i)).all()
+		),
 		expenseRules: db.select().from(expenseRules).where(inArray(expenseRules.assetId, ids)).all(),
 		expenses: db.select().from(expenses).where(inArray(expenses.assetId, ids)).all(),
 		attachments: db.select().from(attachments).where(inArray(attachments.assetId, ids)).all(),
@@ -96,6 +152,16 @@ export function collectData(db: Db, scope: ExportScope): ExportData {
 						.from(expenseCategories)
 						.where(eq(expenseCategories.userId, scope.userId))
 						.all(),
+		inspectionTemplates:
+			scope.type === 'instance'
+				? db.select().from(inspectionTemplates).all()
+				: scope.type === 'user'
+					? db
+							.select()
+							.from(inspectionTemplates)
+							.where(eq(inspectionTemplates.userId, scope.userId))
+							.all()
+					: [],
 		// Saved templates belong to a person, so a one-vehicle export leaves them out.
 		scheduleTemplates:
 			scope.type === 'instance'

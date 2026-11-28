@@ -25,6 +25,10 @@ import { createServiceRecord } from '../service.ts';
 import { createFuelEntry, fuelSchema } from '../fuel.ts';
 import { createRule, ruleSchema } from '../recurring.ts';
 import { saveTemplate } from '../templates.ts';
+import { addEntry, addGroup, listSpecs, setItemSpecs } from '../specs.ts';
+import { addChecklistItem, createCard, setupBoard } from '../projects.ts';
+import { componentSchema, createComponent, installComponent } from '../components.ts';
+import { saveInspection, saveInspectionTemplate } from '../inspections.ts';
 import { insertUser, makeTestDb, type TestDb } from '../test-helpers.ts';
 import { writeExportZip } from './export.ts';
 import { applyImport, ImportError, planImport, readExport, streamZip } from './import.ts';
@@ -147,6 +151,42 @@ async function populate(t: TestDb) {
 		assetType: 'car',
 		items: [{ name: 'Oil', category: 'engine', miles: 5000, months: 6 }]
 	});
+	// Phase 6b: a spec linked to the oil item, a card with a checklist and a file, an installed
+	// component with a schedule item on it, and an inspection.
+	addGroup(t.db, car.id, 'Fluids');
+	const group = listSpecs(t.db, car.id)[0];
+	addEntry(t.db, car.id, group.id, { label: 'Engine oil', value: '4.4 qt', note: '' });
+	setItemSpecs(t.db, car.id, item.id, [listSpecs(t.db, car.id)[0].entries[0].id]);
+	setupBoard(t.db, car.id, owner.id);
+	const card = createCard(t.db, car.id, 'USD', { title: 'Roof rack', notes: '**soon**' });
+	addChecklistItem(t.db, car.id, card.id, 'Measure');
+	await addAttachments(t.db, t.dir, { assetId: car.id, projectCardId: card.id }, [
+		{ name: 'quote.pdf', bytes: PDF }
+	]);
+	const battery = createComponent(
+		t.db,
+		car.id,
+		'USD',
+		componentSchema.parse({
+			name: 'Battery',
+			type: 'battery',
+			brand: '',
+			partNumber: '',
+			notes: ''
+		})
+	);
+	installComponent(
+		t.db,
+		car.id,
+		battery.id,
+		car.id,
+		{ date: '2026-03-01', logService: true },
+		'USD'
+	);
+	saveInspection(t.db, car.id, { name: 'Pre-trip', date: '2026-03-02', notes: '' }, [
+		{ label: 'Lights', result: 'pass', note: '' }
+	]);
+	saveInspectionTemplate(t.db, owner.id, { name: 'Winter', assetType: null, items: ['Chains'] });
 	t.db.insert(assetShares).values({ assetId: car.id, userId: friend.id, role: 'viewer' }).run();
 	const channel = addChannel(t.db, owner.id, { name: 'Garage', url: HOOK });
 	saveRoute(t.db, owner.id, car.id, {
@@ -204,7 +244,7 @@ describe('round trip', () => {
 		const one = await zipContents(first);
 		const two = await zipContents(second);
 		expect(Object.keys(two).sort()).toEqual(Object.keys(one).sort());
-		expect(Object.keys(one).filter((k) => k.startsWith('files/'))).toHaveLength(5); // pdf, png + thumb, hero full + card
+		expect(Object.keys(one).filter((k) => k.startsWith('files/'))).toHaveLength(6); // 2 pdfs, png + thumb, hero full + card
 		const manifest = (s: string) => ({
 			...(JSON.parse(s) as Record<string, unknown>),
 			exportedAt: 'x'
@@ -293,7 +333,7 @@ describe('import', () => {
 			.from(attachments)
 			.all()
 			.filter((f) => f.assetId === copy.id);
-		expect(copyFiles).toHaveLength(2);
+		expect(copyFiles).toHaveLength(3); // invoice, receipt and the card's quote
 		for (const f of copyFiles) {
 			const ext = f.mimeType === 'application/pdf' ? 'pdf' : 'png';
 			expect(
@@ -369,7 +409,7 @@ describe('backups', () => {
 		const count = (table: string) =>
 			(restored.sqlite.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
 		expect(count('assets')).toBe(1);
-		expect(count('service_records')).toBe(1);
+		expect(count('service_records')).toBe(2); // the oil change and the logged battery install
 		expect(count('users')).toBe(2);
 		const files = (dir: string) =>
 			(fs.readdirSync(dir, { recursive: true }) as string[])

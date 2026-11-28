@@ -6,12 +6,15 @@ import { addDays, daysBetween } from '../../dates.ts';
 import { describeRemaining } from '../../due-format.ts';
 import { listGarage } from '../assets.ts';
 import type { Db } from '../db/index.ts';
-import { notificationChannels, notificationLog } from '../db/schema.ts';
+import { boardColumns, notificationChannels, notificationLog, projectCards } from '../db/schema.ts';
 import { nowUtc } from '../ids.ts';
 import { listMeters } from '../meters.ts';
 import { listScheduleWithDue, type ScheduleItemWithDue } from '../schedule.ts';
 import { channelFor, type Channel, type Message } from './channels.ts';
 import { channelForAsset, getRoute, type ChannelRow } from './settings.ts';
+
+/** A project card with a reminder is announced this many days before its target date. */
+export const CARD_LEAD_DAYS = 7;
 
 /** Days between "still overdue" repeats, and between mileage nudges. */
 export const REPEAT_DAYS = 7;
@@ -135,6 +138,46 @@ function eventsForAsset(
 			const e = overdueEvent(db, channelId, x, today, route.overdueRepeat);
 			if (e) events.push(e);
 		}
+	}
+
+	// Project cards with "remind me" on: once as the target date nears, once when it passes.
+	// The key includes the date, so moving the target date starts afresh.
+	const cards = db
+		.select({ card: projectCards })
+		.from(projectCards)
+		.innerJoin(boardColumns, eq(boardColumns.id, projectCards.columnId))
+		.where(
+			and(
+				eq(projectCards.assetId, assetId),
+				eq(projectCards.remind, true),
+				eq(boardColumns.isDone, false)
+			)
+		)
+		.all()
+		.map((r) => r.card);
+	for (const card of cards) {
+		if (!card.targetDate) continue;
+		const left = daysBetween(today, card.targetDate);
+		const base = { scheduleItemId: null, label: `Project: ${card.title}` };
+		if (left < 0 && route.overdue)
+			events.push({
+				...base,
+				key: `card:${card.id}:${card.targetDate}:overdue`,
+				kind: 'overdue',
+				text: `${-left} day${left === -1 ? '' : 's'} past its target date`,
+				severity: 'overdue'
+			});
+		else if (left >= 0 && left <= CARD_LEAD_DAYS && route.dueSoon)
+			events.push({
+				...base,
+				key: `card:${card.id}:${card.targetDate}:due_soon`,
+				kind: 'due_soon',
+				text:
+					left === 0
+						? 'Target date is today'
+						: `Target date in ${left} day${left === 1 ? '' : 's'}`,
+				severity: 'due_soon'
+			});
 	}
 
 	// Nudge to update a meter that reminders depend on but has had no reading for a while.

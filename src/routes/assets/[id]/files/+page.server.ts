@@ -16,7 +16,7 @@ export const load: PageServerLoad = ({ params, locals }) => {
 	const all = listForAsset(db, params.id);
 	return {
 		own: listAssetLevel(db, params.id),
-		onRecords: all.filter((f) => f.serviceRecordId || f.expenseId),
+		onRecords: all.filter((f) => f.serviceRecordId || f.expenseId || f.projectCardId),
 		tagOptions: knownTags(db, user.id)
 	};
 };

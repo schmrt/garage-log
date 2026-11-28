@@ -7,7 +7,8 @@
 	import { ASSET_TYPE_LABELS } from '#lib/asset-types.ts';
 	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
+	const errors = $derived(form && 'errors' in form ? form.errors : undefined);
 </script>
 
 <svelte:head><title>My templates · {APP_NAME}</title></svelte:head>
@@ -42,7 +43,60 @@
 	</section>
 {/if}
 
+<h2 class="panel-heading">Inspection checklists</h2>
+<p class="muted">
+	Your own checklists, offered on a vehicle's Inspections tab next to the built-in ones.
+</p>
+{#if form && 'done' in form}<p class="muted" role="status">{form.done}</p>{/if}
+<section class="panel">
+	{#each data.checklists as t (t.id)}
+		<div class="row">
+			<div>
+				<strong>{t.name}</strong>
+				<div class="muted">
+					{t.assetType ? ASSET_TYPE_LABELS[t.assetType] : 'Any vehicle'} · {t.items.join(', ')}
+				</div>
+			</div>
+			<form method="POST" action="?/deleteChecklist" use:enhance>
+				<input type="hidden" name="checklistId" value={t.id} />
+				<button class="link-button danger-text" aria-label="Delete {t.name}">Delete</button>
+			</form>
+		</div>
+	{:else}
+		<div class="row muted">No checklists of your own yet.</div>
+	{/each}
+</section>
+
+<section class="panel padded new-checklist">
+	<form method="POST" action="?/addChecklist" class="form" use:enhance>
+		<label>
+			Name
+			<input name="name" maxlength="60" required placeholder="e.g. Before a long trip" />
+			{#if errors?.name}<span class="field-error">{errors.name}</span>{/if}
+		</label>
+		<label>
+			For
+			<select name="assetType">
+				<option value="">Any vehicle</option>
+				{#each Object.entries(ASSET_TYPE_LABELS) as [value, label] (value)}
+					<option {value}>{label}</option>
+				{/each}
+			</select>
+		</label>
+		<label>
+			Items, one per line
+			<textarea name="items" rows="6" required placeholder="Tire pressures&#10;Lights&#10;Oil level"
+			></textarea>
+			{#if errors?.items}<span class="field-error">{errors.items}</span>{/if}
+		</label>
+		<div class="button-row"><button class="button secondary">Add checklist</button></div>
+	</form>
+</section>
+
 <style>
+	.new-checklist {
+		margin-top: 1rem;
+	}
 	.back {
 		margin: 0 0 0.5rem;
 	}

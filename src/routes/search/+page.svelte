@@ -1,5 +1,5 @@
 <!-- Search results grouped by asset. Matched words are highlighted; each result links to its
-     service record, expense, schedule item, file or asset. -->
+     service record, expense, schedule item, project card, file or asset. -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { APP_NAME } from '#lib/app-info.ts';
@@ -13,7 +13,8 @@
 		service: 'Service',
 		expense: 'Expense',
 		file: 'File',
-		schedule: 'Schedule'
+		schedule: 'Schedule',
+		card: 'Project'
 	};
 
 	function href(hit: SearchHit): string {
@@ -25,6 +26,8 @@
 				return resolve('/assets/[id]/expenses/[expenseId]', { id, expenseId: hit.recordId });
 			case 'schedule':
 				return resolve('/assets/[id]/schedule/[itemId]', { id, itemId: hit.recordId });
+			case 'card':
+				return resolve('/assets/[id]/projects/[cardId]', { id, cardId: hit.recordId });
 			case 'file':
 				return resolve('/files/[attachmentId]/[variant]', {
 					attachmentId: hit.recordId,

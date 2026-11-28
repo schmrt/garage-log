@@ -28,7 +28,12 @@ const { createExpense, expenseSchema } = await import('./expenses.ts');
 const { addAttachments } = await import('./attachments.ts');
 const { createFuelEntry, fuelSchema } = await import('./fuel.ts');
 const { createRule, ruleSchema } = await import('./recurring.ts');
-const { assetShares } = await import('./db/schema.ts');
+const { addGroup, addEntry, listSpecs } = await import('./specs.ts');
+const projects = await import('./projects.ts');
+const { createComponent, installComponent, componentSchema } = await import('./components.ts');
+const { saveInspection } = await import('./inspections.ts');
+const { assetShares, boardColumns } = await import('./db/schema.ts');
+const { eq } = await import('drizzle-orm');
 const { toPublicUser } = await import('./users.ts');
 
 type Module = Record<string, unknown>;
@@ -48,8 +53,11 @@ afterAll(() => fs.rmSync(dataRoot, { recursive: true, force: true }));
 
 const PDF = Buffer.from('%PDF-1.4\n%%EOF');
 
-/** A fresh database with one asset that has a bit of everything, shared with a viewer. */
-async function world() {
+/**
+ * A fresh database with one asset that has a bit of everything, shared with a viewer.
+ * `emptyBoard` leaves the project board unset, for the one action that only works on an empty board.
+ */
+async function world(options: { emptyBoard?: boolean } = {}) {
 	const t = makeTestDb();
 	setSharedConnection(t);
 	const owner = insertUser(t, 'owner');
@@ -138,6 +146,54 @@ async function world() {
 		}),
 		'2026-03-01'
 	);
+	// Phase 6b: two spec groups, a board with two cards (one with a checklist item, part and
+	// link), an installed and a shelved component, and an inspection with a failed item.
+	addGroup(t.db, asset.id, 'Fluids');
+	addGroup(t.db, asset.id, 'Torque');
+	const fluids = listSpecs(t.db, asset.id)[0];
+	addEntry(t.db, asset.id, fluids.id, { label: 'Oil', value: '5 qt', note: '' });
+	addEntry(t.db, asset.id, fluids.id, { label: 'Coolant', value: '', note: '' });
+	const entry = listSpecs(t.db, asset.id)[0].entries[0];
+	projects.setupBoard(t.db, asset.id, owner.id);
+	const [, inProgress] = projects.listColumns(t.db, asset.id);
+	const card = projects.createCard(t.db, asset.id, 'USD', { title: 'Lift kit' });
+	projects.createCard(t.db, asset.id, 'USD', { title: 'Paint' });
+	projects.addChecklistItem(t.db, asset.id, card.id, 'Order parts');
+	projects.addPart(t.db, asset.id, card.id, {
+		name: 'Springs',
+		partNumber: '',
+		vendor: '',
+		link: undefined,
+		quantity: 1,
+		costCents: 1000,
+		status: 'to_buy'
+	});
+	projects.addLink(t.db, asset.id, card.id, { url: 'https://example.com', label: '' });
+	const details = projects.cardDetails(t.db, asset.id, card.id)!;
+	const component = (name: string) =>
+		createComponent(
+			t.db,
+			asset.id,
+			'USD',
+			componentSchema.parse({ name, type: 'chain', brand: '', partNumber: '', notes: '' })
+		);
+	const installed = component('Chain A');
+	installComponent(
+		t.db,
+		asset.id,
+		installed.id,
+		asset.id,
+		{ date: '2026-02-01', logService: false },
+		'USD'
+	);
+	const shelved = component('Chain B');
+	const { inspection, resultIds } = saveInspection(
+		t.db,
+		asset.id,
+		{ name: 'Pre-trip', date: '2026-02-04', notes: '' },
+		[{ label: 'Wipers', result: 'fail', note: 'streaks' }]
+	);
+	if (options.emptyBoard) t.db.delete(boardColumns).where(eq(boardColumns.assetId, asset.id)).run();
 	t.db.insert(assetShares).values({ assetId: asset.id, userId: viewer.id, role: 'viewer' }).run();
 
 	const params = {
@@ -148,7 +204,10 @@ async function world() {
 		attachmentId: file.id,
 		variant: 'original',
 		entryId: fuel.id,
-		ruleId: rule.id
+		ruleId: rule.id,
+		cardId: card.id,
+		componentId: shelved.id,
+		inspectionId: inspection.id
 	};
 	// Plausible values for every field any action reads, so owner calls really succeed.
 	const fields: Record<string, string> = {
@@ -203,7 +262,30 @@ async function world() {
 		startDate: '2026-02-01',
 		active: 'on',
 		templateName: 'Mine',
-		fuelEnabled: 'on'
+		fuelEnabled: 'on',
+		groupId: fluids.id,
+		specEntryId: entry.id,
+		direction: 'down',
+		label: 'Oil capacity',
+		pinned: 'on',
+		columnId: inProgress.id,
+		cardId: card.id,
+		index: '',
+		title: 'New card',
+		itemId: details.checklist[0].id,
+		done: 'on',
+		text: 'Step',
+		partId: details.parts[0].id,
+		url: 'https://example.org',
+		linkId: details.links[0].id,
+		priority: 'high',
+		description: 'Lift kit installed',
+		parts: '',
+		resultId: resultIds[0],
+		targetAssetId: asset.id,
+		items: 'Lights',
+		brand: '',
+		partNumber: ''
 	};
 	// Some forms need their own values where the shared ones above do not fit.
 	const overrides: Record<string, Record<string, string>> = {
@@ -213,7 +295,22 @@ async function world() {
 		'/assets/[id]/schedule/[itemId] action save': { category: 'engine' },
 		'/assets/[id]/schedule/starter action default': { keep_0: 'on', months_0: '6' },
 		'/assets/[id]/settings action unshare': { userId: viewer.id },
-		'/assets/[id]/expenses/recurring/new action default': { category: 'Insurance' }
+		'/assets/[id]/expenses/recurring/new action default': { category: 'Insurance' },
+		'/assets/[id]/projects/[cardId] action save': { type: 'repair' },
+		'/assets/[id]/projects/[cardId] action partStatus': { status: 'ordered' },
+		'/assets/[id]/projects/[cardId] action addPart': { status: 'to_buy' },
+		'/assets/[id]/components action add': { type: 'chain' },
+		'/assets/[id]/components/[componentId] action save': { type: 'chain' },
+		'/assets/[id]/inspections/new action default': {
+			name: 'Check',
+			label_0: 'Lights',
+			result_0: 'pass'
+		},
+		// The entry ID field is shared with the fuel page, whose entries are fill-ups.
+		'/assets/[id]/specs action saveEntry': { entryId: entry.id },
+		'/assets/[id]/specs action pin': { entryId: entry.id },
+		'/assets/[id]/specs action moveEntry': { entryId: entry.id },
+		'/assets/[id]/specs action deleteEntry': { entryId: entry.id }
 	};
 	return { t, owner, viewer, stranger, asset, params, fields, overrides };
 }
@@ -381,7 +478,8 @@ describe('route access', () => {
 			realSetTimeout(() => {}, ms)) as typeof setTimeout;
 		const changed: string[] = [];
 		for (const call of calls) {
-			const w = await world();
+			const startsBoard = `${call.route} ${call.name}` === '/assets/[id]/projects action setup';
+			const w = await world({ emptyBoard: startsBoard });
 			const before = snapshot(w.t);
 			await attempt(
 				call,

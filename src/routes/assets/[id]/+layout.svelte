@@ -21,9 +21,13 @@
 		{ label: 'Schedule', href: resolve('/assets/[id]/schedule', { id: data.asset.id }) },
 		{ label: 'History', href: resolve('/assets/[id]/history', { id: data.asset.id }) },
 		{ label: 'Expenses', href: resolve('/assets/[id]/expenses', { id: data.asset.id }) },
+		{ label: 'Projects', href: resolve('/assets/[id]/projects', { id: data.asset.id }) },
+		{ label: 'Specs', href: resolve('/assets/[id]/specs', { id: data.asset.id }) },
+		{ label: 'Components', href: resolve('/assets/[id]/components', { id: data.asset.id }) },
 		...(data.asset.fuelEnabled
 			? [{ label: 'Fuel', href: resolve('/assets/[id]/fuel', { id: data.asset.id }) }]
 			: []),
+		{ label: 'Inspections', href: resolve('/assets/[id]/inspections', { id: data.asset.id }) },
 		{ label: 'Files', href: resolve('/assets/[id]/files', { id: data.asset.id }) },
 		{ label: 'Readings', href: resolve('/assets/[id]/readings', { id: data.asset.id }) },
 		{ label: 'Reminders', href: resolve('/assets/[id]/notifications', { id: data.asset.id }) },

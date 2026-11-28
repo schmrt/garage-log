@@ -1,8 +1,9 @@
 # Export format
 
 A Garage Log export is one `.zip` file that moves data between instances without losing anything.
-This describes **format version 2** (version 1 files still import; they simply lack the
-tables added in version 2). The code that defines it is in
+This describes **format version 3**. Older files still import; they simply lack the tables
+added later (version 2: fuel, recurring costs, saved templates; version 3: specs, projects,
+components, inspections). The code that defines it is in
 `src/lib/server/portability/` (`format.ts` lists the tables).
 
 ## Contents
@@ -22,8 +23,8 @@ files/             photos and attachments, laid out as on disk
 ```json
 {
 	"format": "garage-log-export",
-	"formatVersion": 2,
-	"appVersion": "0.7.0",
+	"formatVersion": 3,
+	"appVersion": "0.8.0",
 	"exportedAt": "2026-11-27T18:00:00.000Z",
 	"scope": { "type": "user", "includesSecrets": false },
 	"counts": { "assets": 2, "serviceRecords": 14 }
@@ -42,26 +43,39 @@ files/             photos and attachments, laid out as on disk
 An object with one key per table. Each holds a list of records, sorted by `id`. Records use the
 same field names as the app's database schema (`src/lib/server/db/schema.ts`, in camelCase).
 
-| Key                    | In every export    | Notes                                                          |
-| ---------------------- | ------------------ | -------------------------------------------------------------- |
-| `assets`               | yes                | `ownerId` becomes the importing user, except in a full restore |
-| `meters`               | yes                |                                                                |
-| `serviceRecords`       | yes                |                                                                |
-| `fuelEntries`          | yes                | Fill-ups (v2). The price is on the linked expense              |
-| `meterReadings`        | yes                | `serviceRecordId` / `fuelEntryId` link where they came from    |
-| `scheduleItems`        | yes                |                                                                |
-| `scheduleEvents`       | yes                | Skips and snoozes                                              |
-| `serviceLineItems`     | yes                |                                                                |
-| `expenseRules`         | yes                | Recurring costs (v2)                                           |
-| `expenses`             | yes                | Whole cents with `currency`; may link a fill-up or a rule      |
-| `attachments`          | yes                | Metadata; the file itself is under `files/`                    |
-| `expenseCategories`    | yes                | Categories the user added                                      |
-| `scheduleTemplates`    | user and instance  | Saved starter schedules (v2), items as JSON                    |
-| `users`                | instance only      | Includes password hashes (Argon2id), never passwords           |
-| `assetShares`          | instance only      |                                                                |
-| `garagePositions`      | instance only      |                                                                |
-| `notificationChannels` | instance + secrets | Contains Discord webhook URLs                                  |
-| `notificationRoutes`   | instance only      |                                                                |
+| Key                      | In every export    | Notes                                                                              |
+| ------------------------ | ------------------ | ---------------------------------------------------------------------------------- |
+| `assets`                 | yes                | `ownerId` becomes the importing user, except in a full restore                     |
+| `meters`                 | yes                |                                                                                    |
+| `serviceRecords`         | yes                |                                                                                    |
+| `fuelEntries`            | yes                | Fill-ups (v2). The price is on the linked expense                                  |
+| `meterReadings`          | yes                | `serviceRecordId` / `fuelEntryId` link where they came from                        |
+| `scheduleItems`          | yes                |                                                                                    |
+| `scheduleEvents`         | yes                | Skips and snoozes                                                                  |
+| `serviceLineItems`       | yes                |                                                                                    |
+| `expenseRules`           | yes                | Recurring costs (v2)                                                               |
+| `expenses`               | yes                | Whole cents with `currency`; may link a fill-up or a rule                          |
+| `components`             | yes                | Parts with their own life (v3)                                                     |
+| `componentInstallations` | yes                | Install/remove dates and readings (v3); see note below                             |
+| `specGroups`             | yes                | Specs sheet groups (v3)                                                            |
+| `specEntries`            | yes                | Label, value, note, pinned (v3)                                                    |
+| `scheduleItemSpecs`      | yes                | Which specs a schedule item shows (v3)                                             |
+| `boardColumns`           | yes                | Project board columns, one marked done (v3)                                        |
+| `projectCards`           | yes                | Cards; `doneAt`, optional linked service record (v3)                               |
+| `cardChecklistItems`     | yes                | (v3)                                                                               |
+| `cardParts`              | yes                | Cost each in cents (v3)                                                            |
+| `cardLinks`              | yes                | (v3)                                                                               |
+| `inspections`            | yes                | Completed checklists (v3)                                                          |
+| `inspectionResults`      | yes                | One answer per item: pass, fail or na (v3)                                         |
+| `attachments`            | yes                | Metadata; the file is under `files/`. May belong to a card or an inspection answer |
+| `expenseCategories`      | yes                | Categories the user added                                                          |
+| `scheduleTemplates`      | user and instance  | Saved starter schedules (v2), items as JSON                                        |
+| `inspectionTemplates`    | user and instance  | The user's own checklists (v3), items as JSON                                      |
+| `users`                  | instance only      | Includes password hashes (Argon2id), never passwords                               |
+| `assetShares`            | instance only      |                                                                                    |
+| `garagePositions`        | instance only      |                                                                                    |
+| `notificationChannels`   | instance + secrets | Contains Discord webhook URLs                                                      |
+| `notificationRoutes`     | instance only      |                                                                                    |
 
 Never exported: sessions, invite links, API tokens, the notification delivery log, spreadsheet-import
 history, and instance settings.
@@ -72,6 +86,8 @@ General rules:
 - Timestamps (`createdAt`, `updatedAt`) are UTC ISO-8601 text. Service, expense and reading dates
   are plain `YYYY-MM-DD`.
 - Meter values are in the meter's own unit and never converted.
+- A one-vehicle export includes only the component installations on that vehicle; stretches on
+  other vehicles (not in the file) are left out.
 
 ## How import works
 

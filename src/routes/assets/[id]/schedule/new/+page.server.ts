@@ -7,11 +7,12 @@ import { getDb } from '#lib/server/db/index.ts';
 import { failFromError, parseForm } from '#lib/server/forms.ts';
 import { createScheduleItem, scheduleItemSchema } from '#lib/server/schedule.ts';
 import { editableAsset } from '#lib/server/schedule-form.ts';
+import { installedComponents } from '#lib/server/components.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ params, locals }) => {
 	editableAsset(locals, params.id);
-	return { today: today() };
+	return { today: today(), components: installedComponents(getDb(), params.id) };
 };
 
 export const actions: Actions = {

@@ -3,6 +3,24 @@
 All notable changes are listed here. Versions match the Git tags and the version
 recorded in export files.
 
+## 0.8.0 — Phase 6b: Extras, second half (unreleased)
+
+- Projects board per vehicle: customizable columns (add, rename, reorder, delete, choose the
+  done column, save as your default), cards with Markdown notes, type, priority, target date,
+  budget, checklist, parts (status and total against budget), links and files, linked schedule
+  items. Drag and drop on desktop, a Move to menu on touch. Finishing a card optionally creates a
+  service record (with its expense and the card's files). Done cards fold away after 30 days and
+  stay searchable. Optional target-date reminders. A garage-wide projects view.
+- Specs sheet per vehicle: groups of label/value/note entries with starter groups per vehicle
+  type (blank values), reordering, pinning to the Overview, and links from schedule items
+  (shown on the item and when logging its service).
+- Component tracking: install, remove, move between vehicles and retire, with lifetime use per
+  unit and cost per mile or hour. Schedule items can be measured on a component's own use,
+  through the same due logic as other items. Moves can be logged as service lines.
+- Inspection checklists: built-in per vehicle type and your own, run on a phone with pass / fail
+  / N/A, notes and photos. Failed items become project cards or service records.
+- Export format version 3 (adds all of the above).
+
 ## 0.7.0 — Phase 6a: Extras, first half (unreleased)
 
 - Fuel log, switched on per vehicle: fill-ups with odometer, amount, price and full/partial

@@ -20,6 +20,8 @@ import {
 	updateScheduleItem
 } from '#lib/server/schedule.ts';
 import { editableAsset, itemToFormValues } from '#lib/server/schedule-form.ts';
+import { listSpecs, setItemSpecs, specsForItems } from '#lib/server/specs.ts';
+import { installedComponents } from '#lib/server/components.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ params, locals }) => {
@@ -30,7 +32,26 @@ export const load: PageServerLoad = ({ params, locals }) => {
 		(x) => x.item.id === params.itemId
 	);
 	if (!found) error(404, 'Not found');
-	return { ...found, values: itemToFormValues(found.item), today: today() };
+	const linked = specsForItems(db, [found.item.id]).get(found.item.id) ?? [];
+	return {
+		...found,
+		values: itemToFormValues(found.item),
+		today: today(),
+		linkedSpecs: linked,
+		// Installed parts, plus the one this item already counts on (it may be on the shelf now).
+		components: [
+			...installedComponents(db, params.id),
+			...(found.item.componentId &&
+			!installedComponents(db, params.id).some((c) => c.id === found.item.componentId)
+				? [{ id: found.item.componentId, name: 'part (not installed now)' }]
+				: [])
+		],
+		// Every entry on the sheet, so editors can choose which ones this item shows.
+		specGroups: listSpecs(db, params.id).map((g) => ({
+			name: g.name,
+			entries: g.entries.map((e) => ({ id: e.id, label: e.label, value: e.value }))
+		}))
+	};
 };
 
 function requireItem(assetId: string, itemId: string) {
@@ -52,6 +73,19 @@ export const actions: Actions = {
 			return failFromError(e, formData);
 		}
 		return { done: 'Saved.' };
+	},
+
+	/** Chooses which spec entries this item shows (and the service form shows for it). */
+	specs: async ({ request, params, locals }) => {
+		const asset = editableAsset(locals, params.id);
+		const formData = await request.formData();
+		const ids = formData.getAll('specEntryId').filter((v): v is string => typeof v === 'string');
+		try {
+			setItemSpecs(getDb(), asset.id, params.itemId, ids);
+		} catch (e) {
+			return failFromError(e, formData);
+		}
+		return { done: 'Specs updated.' };
 	},
 
 	skip: ({ params, locals }) => {
