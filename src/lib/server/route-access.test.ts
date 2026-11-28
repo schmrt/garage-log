@@ -473,25 +473,31 @@ describe('route access', () => {
 		w.t.cleanup();
 	});
 
-	it('the owner can change things through these same calls', async () => {
+	// One fresh database per action, for every action in the app: about 2.5 s on a laptop and
+	// over 5 s (Vitest's default limit) on GitHub's runners, so it gets a longer limit.
+	it('the owner can change things through these same calls', { timeout: 60_000 }, async () => {
 		globalThis.setTimeout = ((fn: () => void, ms?: number) =>
 			realSetTimeout(() => {}, ms)) as typeof setTimeout;
 		const changed: string[] = [];
-		for (const call of calls) {
-			const startsBoard = `${call.route} ${call.name}` === '/assets/[id]/projects action setup';
-			const w = await world({ emptyBoard: startsBoard });
-			const before = snapshot(w.t);
-			await attempt(
-				call,
-				event(call.route, toPublicUser(w.owner), w.params, {
-					...w.fields,
-					...w.overrides[`${call.route} ${call.name}`]
-				})
-			);
-			if (snapshot(w.t) !== before) changed.push(`${call.route} ${call.name}`);
-			w.t.cleanup();
+		try {
+			for (const call of calls) {
+				const startsBoard = `${call.route} ${call.name}` === '/assets/[id]/projects action setup';
+				const w = await world({ emptyBoard: startsBoard });
+				const before = snapshot(w.t);
+				await attempt(
+					call,
+					event(call.route, toPublicUser(w.owner), w.params, {
+						...w.fields,
+						...w.overrides[`${call.route} ${call.name}`]
+					})
+				);
+				if (snapshot(w.t) !== before) changed.push(`${call.route} ${call.name}`);
+				w.t.cleanup();
+			}
+		} finally {
+			// Put the real timer back even if a call throws, so later tests are not affected.
+			globalThis.setTimeout = realSetTimeout;
 		}
-		globalThis.setTimeout = realSetTimeout;
 		const unchanged = calls.map((c) => `${c.route} ${c.name}`).filter((c) => !changed.includes(c));
 		if (unchanged.length > 0) console.log('Owner calls that changed nothing:', unchanged);
 		// Every call changes something for the owner, so the viewer results above are meaningful.
