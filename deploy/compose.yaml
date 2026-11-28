@@ -1,0 +1,24 @@
+# Runs a published Garage Log image on a server: `docker compose up -d` in this folder.
+# Set GARAGE_LOG_IMAGE in .env; GARAGE_LOG_TAG picks the version (default "stable").
+
+# A fixed project name keeps the data volume's name the same whatever this folder is called.
+name: garage-log
+
+services:
+  garage-log:
+    image: ${GARAGE_LOG_IMAGE:?Set GARAGE_LOG_IMAGE in .env, e.g. ghcr.io/you/garage-log}:${GARAGE_LOG_TAG:-stable}
+    restart: unless-stopped
+    ports:
+      - '${GARAGE_LOG_PORT:-3000}:3000'
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATA_DIR: /data
+      PORT: '3000'
+    volumes:
+      # Everything the app stores (database, uploads, backups) lives in this one volume.
+      - garage-log-data:/data
+
+volumes:
+  garage-log-data:

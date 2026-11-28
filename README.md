@@ -12,13 +12,54 @@ for the full plan and [CHANGELOG.md](CHANGELOG.md) for what is done.
 
 ## Install with Docker
 
-You need Docker with the Compose plugin.
+You need Docker with the Compose plugin. There are two ways: run the published image (best for
+a server, and it can update itself), or build from the source.
+
+### From the published image (servers)
+
+Each release is published to GitHub's container registry for amd64 and arm64. On the server:
+
+```bash
+sudo mkdir -p /opt/garage-log && cd /opt/garage-log
+# Copy deploy/compose.yaml and .env.example from this repository into this folder, then:
+sudo cp .env.example .env
+```
+
+Edit `.env` and set `GARAGE_LOG_IMAGE` to the image (`ghcr.io/<github-name>/garage-log`).
+If the image is private, log in once so Docker can pull it. Use a GitHub _classic_ personal
+access token with only the `read:packages` scope (it can read images and nothing else):
+
+```bash
+sudo docker login ghcr.io -u <github-name>
+```
+
+Then start it with `sudo docker compose up -d`.
+
+**Automatic updates.** A systemd timer pulls the image tagged `stable` every night and restarts
+the app only when there is a new release:
+
+```bash
+sudo cp deploy/garage-log-update.service deploy/garage-log-update.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now garage-log-update.timer
+```
+
+`systemctl list-timers garage-log-update` shows the next run. `sudo systemctl start
+garage-log-update` updates now, and `journalctl -u garage-log-update` shows what happened. If
+you installed somewhere other than `/opt/garage-log`, change `WorkingDirectory` in the service
+file. To stop following new releases, set `GARAGE_LOG_TAG` to an exact version (such as `0.8.0`).
+
+Nothing outside the server ever connects in: the server only reaches out to the registry.
+
+### From the source
 
 ```bash
 git clone <this repo> garage-log
 cd garage-log
 docker compose up -d --build
 ```
+
+### First run
 
 Open `http://<server-address>:3000`. That works with no settings file. The first visit shows a
 setup screen that creates the admin account. To change settings,
@@ -172,6 +213,15 @@ use must be on that list too. The API ignores the login cookie, so it only works
 
 ## Upgrade
 
+**Published image:** the nightly timer does it. To update by hand:
+
+```bash
+cd /opt/garage-log
+sudo docker compose pull && sudo docker compose up -d
+```
+
+**From the source:**
+
 ```bash
 git pull
 docker compose up -d --build
@@ -179,6 +229,10 @@ docker compose up -d --build
 
 Database changes run automatically at startup. Before applying them, the app copies the
 database to `/data/backups/pre-migration-<time>.db`.
+
+**Rolling back** a published image: set `GARAGE_LOG_TAG` in `.env` to the previous version
+(such as `0.7.0`) and run `sudo docker compose up -d`. If the newer version had changed the
+database, an older app cannot read it. Restore the `pre-migration` copy as described below.
 
 ## Back up and restore
 
@@ -196,7 +250,7 @@ docker run --rm -v garage-log_garage-log-data:/data -v "$PWD":/backup busybox \
 docker compose start
 ```
 
-(Replace `garage-log-backup.zip` with your file. The volume name is `<folder name>_garage-log-data`;
+(Replace `garage-log-backup.zip` with your file. The volume name is `<folder name>_garage-log-data`, or always `garage-log_garage-log-data` with `deploy/compose.yaml`;
 `docker volume ls` shows it.)
 
 **Without the app:** stop the container and copy the whole volume, for example:
@@ -298,6 +352,28 @@ them at an installed one:
 CHROMIUM_PATH=/usr/bin/chromium npm run test:e2e
 ```
 
+### Continuous integration and releases
+
+GitHub Actions runs lint, type-check, unit tests, browser tests and a Docker build on every
+push and pull request ([.github/workflows/ci.yml](.github/workflows/ci.yml)). Dependabot opens
+weekly pull requests to update actions, npm packages and the base image.
+
+To release:
+
+1. Set the version in `package.json` (`npm version 0.9.0 --no-git-tag-version`) and move the
+   CHANGELOG heading from "unreleased" to the date. Commit.
+2. Tag and push: `git tag v0.9.0 && git push origin main v0.9.0`.
+
+The release workflow ([.github/workflows/release.yml](.github/workflows/release.yml)) runs the
+full CI again, checks the tag matches `package.json`, builds for amd64 and arm64, and publishes
+`ghcr.io/<github-name>/garage-log` with tags `0.9.0`, `0.9` and `stable`. On a public
+repository it also attaches a signed provenance record, which can be checked with
+`gh attestation verify oci://ghcr.io/<github-name>/garage-log:0.9.0 --owner <github-name>`.
+A pre-release tag such as `v0.9.0-rc.1` is published under its own tag only, never as `stable`.
+
+The first release creates the package as private. To pull without logging in, make it public
+under the package's settings on GitHub.
+
 Project layout:
 
 ```
@@ -309,4 +385,5 @@ src/
 drizzle/             SQL migrations, generated from the schema
 server.js            Production entry point
 docs/                Requirements, decisions, formats
+deploy/              Server compose file and the nightly update timer
 ```

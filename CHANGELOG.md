@@ -20,6 +20,10 @@ recorded in export files.
 - Inspection checklists: built-in per vehicle type and your own, run on a phone with pass / fail
   / N/A, notes and photos. Failed items become project cards or service records.
 - Export format version 3 (adds all of the above).
+- Releases: pushing a version tag runs CI and publishes the image for amd64 and arm64 to the
+  GitHub container registry (tags `x.y.z`, `x.y` and `stable`) with signed provenance. A
+  server compose file and a nightly systemd update timer (`deploy/`). CI actions pinned to
+  exact commits, read-only by default; Dependabot for actions, npm and the base image.
 
 ## 0.7.0 — Phase 6a: Extras, first half (unreleased)
 

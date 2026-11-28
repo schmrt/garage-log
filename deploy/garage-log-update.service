@@ -1,0 +1,19 @@
+# Pulls the newest Garage Log image for the tag in .env and restarts the app only if it changed.
+# Started by garage-log-update.timer; run by hand with `systemctl start garage-log-update`.
+
+[Unit]
+Description=Update Garage Log to the newest published image
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# The folder holding compose.yaml and .env. Change it if you installed somewhere else.
+WorkingDirectory=/opt/garage-log
+ExecStart=/usr/bin/docker compose pull --quiet
+# Recreates the container only when the pulled image is new; the app backs up its database
+# before running any migration on startup.
+ExecStart=/usr/bin/docker compose up -d --remove-orphans
+# Old images left without a tag after the update; keeps the disk from filling up.
+ExecStart=/usr/bin/docker image prune -f

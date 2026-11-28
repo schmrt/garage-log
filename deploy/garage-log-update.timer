@@ -1,0 +1,13 @@
+# Checks for a new Garage Log image every night. `systemctl enable --now garage-log-update.timer`.
+# Persistent catches up after the server was off; the random delay spreads out several servers.
+
+[Unit]
+Description=Nightly Garage Log image update
+
+[Timer]
+OnCalendar=*-*-* 04:00
+RandomizedDelaySec=30m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

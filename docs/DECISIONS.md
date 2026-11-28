@@ -164,3 +164,11 @@ Newest at the bottom of each section.
 - **Inspection checklists:** built-in ones are data per vehicle type (`src/lib/templates/inspections.ts`); a user's own are kept per user (Account → My templates) with an optional vehicle type. Answers are stored per item (pass, fail, N/A, note), photos as attachments on the answer. A failed item can become one project card (setting up the board if needed), or opens the service form with the item as the work description (`?work=`).
 - **Export format version 3** adds specs, the board, components and inspections. In a one-vehicle export, a component's installations on other vehicles are left out, since those vehicles are not in the file.
 - **No new dependencies.**
+
+## Releases and deployment
+
+- **Servers pull; nothing pushes to them.** A version tag publishes the image to GitHub's container registry (ghcr.io) using the run's own short-lived token. Servers run `deploy/compose.yaml` and a nightly systemd timer runs `docker compose pull && up -d`. No SSH keys or deploy secrets live in GitHub, nothing needs a way into the tailnet, and no self-hosted runner runs code from pull requests. Chosen over Watchtower, which needs full control of the Docker socket.
+- **Only tags are released.** Every push gets CI; a server following `stable` changes only when a `vX.Y.Z` tag is pushed. Pre-release tags (`-rc.1`) never move `stable`. The release fails if the tag differs from `package.json`.
+- **Rollback is a tag change** (`GARAGE_LOG_TAG=0.7.0`), backed by the pre-migration database copy the app already makes.
+- **CI builds amd64 only; releases build amd64 and arm64** (arm64 under QEMU). Slow, but releases are rare and it keeps within free runner minutes.
+- **Supply chain:** third-party actions pinned to commit SHAs, workflow token read-only by default with `packages: write` only on the publish job, checkout without saved credentials, Dependabot with a 7-day cooldown, and a signed provenance attestation (`actions/attest`) on public repositories (GitHub offers it free only there).
