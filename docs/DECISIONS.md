@@ -6,7 +6,7 @@ Newest at the bottom of each section.
 ## Versions (checked 26 Nov 2026)
 
 - **SvelteKit 3.4, Svelte 5.59, Vite 8.4, adapter-node 6.0.** Current stable. In v3, config lives in `vite.config.ts` (no `svelte.config.js`) and imports use `#lib/...` instead of `$lib`.
-- **Node 26 (current LTS) in Docker and CI.** SvelteKit 3 needs Node 22.17 or newer; 26 is the newest long-term-support line.
+- **Node 26 (current LTS) in Docker and CI.** SvelteKit 3 needs Node 22.17 or newer; 26 is the newest long-term-support line. The minimum in `package.json` is the first release in each line with the Node2Shell fix (CVE-2026-111497), so npm warns on an unpatched Node.
 - **Drizzle ORM 0.45 + drizzle-kit 0.31 + better-sqlite3 13.** The suggested pairing still holds. Drizzle's driver for Node's built-in `node:sqlite` is only in their 1.0 pre-release. better-sqlite3 13 ships prebuilt binaries for linux x64 and arm64, so the Docker build needs no compiler.
 - **Docker base `node:26-slim` (Debian), not Alpine.** glibc makes the HEIC/image libraries needed in Phase 1 and 3 easier to install than on musl.
 

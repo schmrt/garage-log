@@ -312,7 +312,8 @@ Each entry is the exact address shown in the browser's address bar, including `h
 
 ## Development
 
-Requires Node 22.17 or newer (26 recommended).
+Requires Node 22.23.4, 24.22.1 or 26.12.1 or newer in its line (26 recommended). Older releases have
+the Node2Shell flaw (CVE-2026-111497).
 
 ```bash
 npm install
