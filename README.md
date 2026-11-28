@@ -3,13 +3,6 @@
 A self-hosted maintenance tracker for cars, motorcycles, bikes and other equipment. Built for
 one person, a household or a few friends on a home server, reached over Tailscale.
 
-**Status:** Phase 6 (extras) complete. Accounts, vehicles with photos, mileage, maintenance
-schedules, service history, expenses, files, reports, search, Discord and webhook reminders,
-sharing, export/import, spreadsheet import, backups, fuel log, recurring costs, saved
-templates, projects board, specs sheet, components, inspection checklists, home-screen install
-and a REST API. Phase 7 (Strava and Garmin sync) is next. See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
-for the full plan and [CHANGELOG.md](CHANGELOG.md) for what is done.
-
 ## Install with Docker
 
 You need Docker with the Compose plugin. There are two ways: run the published image (best for
